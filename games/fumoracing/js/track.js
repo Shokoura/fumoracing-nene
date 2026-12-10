@@ -22,6 +22,43 @@ function loadTexture(url, renderer) {
   });
 }
 
+
+// Emulates the second layer of the game's custom Unity shaders:
+//  - LayeredHeightSurface: layer 2 (snow/grass) above a height threshold (world or object space), modulated by a mask
+//  - SnowySurface: layer 2 where the UV-space mask is white
+function applyLayer(mat, L, texs) {
+  const map2 = L.map2 >= 0 ? texs[L.map2] : null;
+  if (!map2) return;
+  const mask = L.mask >= 0 ? texs[L.mask] : null;
+  const u = {
+    uMap2: { value: map2 }, uMask: { value: mask }, uRep2: { value: new THREE.Vector2(...L.rep2) },
+    uRepM: { value: new THREE.Vector2(...(L.repm || [1, 1])) }, uOffM: { value: new THREE.Vector2(...(L.offm || [0, 0])) },
+    uH: { value: L.height || 0 }, uD: { value: (L.dist < 0 ? -1 : 1) * Math.max(Math.abs(L.dist || 0.5), 0.05) },
+  };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vUvL; varying vec3 vWP; varying vec3 vLP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUvL = uv; vLP = position;\n'
+        + '#ifdef USE_INSTANCING\n vWP = (modelMatrix * instanceMatrix * vec4(position,1.)).xyz;\n#else\n vWP = (modelMatrix * vec4(position,1.)).xyz;\n#endif');
+    const kind = L.kind === 'height'
+      ? `float h = ${L.local ? 'vLP.y' : 'vWP.y'};
+         float w = (h - uH) / uD + ${mask ? '(mk - 0.5) * 1.5' : '0.0'};
+         w = smoothstep(0.0, 1.0, w);`
+      : `float w = ${mask ? 'smoothstep(0.35, 0.65, mk)' : '0.0'};`;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vUvL; varying vec3 vWP; varying vec3 vLP;\nuniform sampler2D uMap2; uniform sampler2D uMask; uniform vec2 uRep2; uniform vec2 uRepM; uniform vec2 uOffM; uniform float uH; uniform float uD;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          ${mask ? 'float mk = texture2D(uMask, vUvL * uRepM + uOffM).r;' : ''}
+          ${kind}
+          vec3 c2 = texture2D(uMap2, vUvL * uRep2).rgb;
+          diffuseColor.rgb = mix(diffuseColor.rgb, c2, w);
+        }`);
+  };
+  mat.customProgramCacheKey = () => `layer${L.kind}${L.local}${mask ? 1 : 0}`;
+}
+
 /**
  * @returns {{group:THREE.Group, info:object, collision:{tri:Float32Array, tag:Uint8Array}, gameplay:object}}
  */
@@ -46,8 +83,9 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       map, color: new THREE.Color(m.color[0], m.color[1], m.color[2]).convertSRGBToLinear(),
       side: m.double ? THREE.DoubleSide : THREE.FrontSide,
     });
+    if (m.layer) applyLayer(mat, m.layer, texs);
     if (m.cutout) { mat.alphaTest = 0.5; mat.transparent = false; }
-    if (m.transparent) { mat.transparent = true; mat.opacity = 0.78; mat.depthWrite = false; }
+    if (m.transparent) { mat.transparent = true; mat.opacity = m.opacity ?? 0.78; mat.depthWrite = false; }
     mat.name = m.name;
     return mat;
   });

@@ -137,10 +137,31 @@ class Exporter:
         if tex >= 0 and not self.texs[tex]['alpha']: cutout = cutout and ('leav' in low or 'billboard' in low or 'bg' in low)
         trans = 'water' in low or 'water' in sh.lower()
         emissive = 'unlit' in sh.lower() or 'retro' in sh.lower() and 'grass' not in low
-        m = {'name': name, 'shader': sh, 'map': tex, 'color': [round(c['r'], 3), round(c['g'], 3), round(c['b'], 3), round(c['a'], 3)],
+        opacity = 0.78
+        if 'nvjob' in sh.lower() and '_MirrorDepthColor' in cols:   # the water shader tints by its depth colour, not _Color
+            c = cols['_MirrorDepthColor']; opacity = max(0.5, float(c['a']))
+        m = {'name': name, 'shader': sh, 'map': tex, 'opacity': round(opacity, 3), 'color': [round(c['r'], 3), round(c['g'], 3), round(c['b'], 3), round(c['a'], 3)],
              'rep': [round(scale[0], 4), round(scale[1], 4)], 'off': [round(offset[0], 4), round(offset[1], 4)],
              'cutout': bool(cutout and tex >= 0 and self.texs[tex]['alpha']), 'transparent': bool(trans),
              'unlit': bool(emissive and False), 'double': bool(floats.get('_Cull', 2) == 0 or 'leav' in low or 'billboard' in low)}
+        # extra layers of the game's custom shaders (snow / grass blends)
+        def tex_of(*names):
+            for tn in names:
+                te = texenvs.get(tn)
+                if te and te['m_Texture']['m_PathID']:
+                    tr = resolve(r.assets_file, self.bf, te['m_Texture']['m_FileID'], te['m_Texture']['m_PathID'])
+                    if tr is not None:
+                        return self.texture(tr), [round(te['m_Scale']['x'], 4), round(te['m_Scale']['y'], 4)], [round(te['m_Offset']['x'], 4), round(te['m_Offset']['y'], 4)]
+            return -1, [1, 1], [0, 0]
+        shl = sh.lower()
+        if shl == 'custom/layeredheightsurface':
+            t2, r2, o2 = tex_of('_MainTex2'); tm, rm, om = tex_of('_BlendMaskTex')
+            m['layer'] = {'kind': 'height', 'map2': t2, 'rep2': r2, 'mask': tm, 'repm': rm,
+                          'height': round(floats.get('_Height', 0), 3), 'dist': round(floats.get('_BlendDistance', -0.5), 3),
+                          'local': int(floats.get('_IsLocal', 0))}
+        elif shl == 'custom/snowysurface':
+            t2, r2, o2 = tex_of('_SnowMainTex'); tm, rm, om = tex_of('_SnowMask')
+            m['layer'] = {'kind': 'snowy', 'map2': t2, 'rep2': r2, 'mask': tm, 'repm': rm, 'offm': om}
         idx = len(self.mats)
         self.mats.append(m)
         self.mat_key[key] = idx
@@ -217,22 +238,33 @@ class Exporter:
     def lod_choice(self):
         """renderer pid -> (group pid, lod idx); returns set of renderer pids to hide"""
         hide = set()
+        picks = {}
+        def lod_active(l):
+            # a LOD whose renderers sit on inactive GameObjects is switched on by a runtime script: don't pick it
+            n = a = 0
+            for rr in l['renderers']:
+                ro = self.sc.pptr(rr['renderer'])
+                if ro is None: continue
+                n += 1
+                if self.sc.active_in_hierarchy(ro.read_typetree()['m_GameObject']['m_PathID']): a += 1
+            return n == 0 or a > 0
         for pid, o in self.sf.objects.items():
             if o.type.name != 'LODGroup': continue
             d = o.read_typetree()
             lods = d['m_LODs']
             if len(lods) < 2: continue
             pick = min(self.lod, len(lods) - 1)
+            while pick > 0 and not lod_active(lods[pick]): pick -= 1
+            picks[pid] = pick
             for i, l in enumerate(lods):
                 if i == pick: continue
                 for rr in l['renderers']:
                     hide.add(rr['renderer']['m_PathID'])
         # renderers in selected LOD are kept; but if hidden-LOD renderer is also in picked LOD keep
         for pid, o in self.sf.objects.items():
-            if o.type.name != 'LODGroup': continue
+            if o.type.name != 'LODGroup' or pid not in picks: continue
             d = o.read_typetree(); lods = d['m_LODs']
-            if len(lods) < 2: continue
-            pick = min(self.lod, len(lods) - 1)
+            pick = picks[pid]
             for rr in lods[pick]['renderers']:
                 hide.discard(rr['renderer']['m_PathID'])
         return hide

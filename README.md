@@ -7,7 +7,7 @@ The original is a Unity IL2CPP desktop build and cannot run on the web, so the g
 [three.js](https://threejs.org) (r170, bundled) using models, textures, circuit layouts and audio
 extracted from the original game files. See `tools/`.
 
-* 15 racers, 3 circuits (Purple Field, Forest, Winter Misty Lake), 1/3/5 laps, Easy/Normal/Hard rivals
+* 15 racers, 4 circuits (Purple Field, Forest, Winter Misty Lake, Mountains), 1/3/5 laps, Easy/Normal/Hard rivals
 * the original game's own engine, skid and dirt sound loops (cross-faded and pitch-shifted by speed), music and effects
 * arcade kart physics, drift hop + three mini-turbo levels, item boxes (boost, bomb, ofuda, star), AI rivals with rubber-banding
 * best lap per circuit saved through the nenecookie save API (`Nene.onSave` / `Nene.onLoad`) and `localStorage`
@@ -55,8 +55,9 @@ open http://localhost:8099/games/fumoracing/
 
 `pip install UnityPy numpy pillow`, ffmpeg on PATH, extract the original zip, then
 `FUMO_BUNDLES=<.../StreamingAssets/aa/StandaloneWindows64/> python tools/export_track.py <CAB-name> out/<id>`
-(see the header of each script). A fourth circuit (*Mountains*) was exported but is not shipped: its fall
-triggers are oriented boxes that the exporter currently flattens to axis-aligned ones, and the geometry is very heavy.
+(see the header of each script). Mistylake and Mountains need `--max-extent 1e9` so the huge lake/backdrop
+pieces are kept. The game's custom Unity shaders are emulated at runtime in `js/track.js`: the second layer of
+`LayeredHeightSurface` (snow/grass above or below a height, world or object space) and `SnowySurface` (UV mask).
 
 ## Credits and licensing
 
