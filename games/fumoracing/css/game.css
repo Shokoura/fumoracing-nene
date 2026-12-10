@@ -127,34 +127,27 @@ button { font: inherit; color: inherit; }
 }
 @media (pointer: coarse) and (orientation: portrait) { .meter { bottom: calc(176px + var(--sab)); } }
 
-/* N2O gauge: slanted neon bar (pink -> purple) with a white-hot flare riding the tip.
+/* N2O gauge: a slim neon track with a flame at each end - the icon on the left, a smaller one riding the tip.
    Fills while drifting; hold N2O / X to burn it */
-.nitro { position: relative; width: clamp(190px, 28vw, 300px); height: clamp(30px, 4.6vw, 40px); display: flex; align-items: center; margin-bottom: 6px; padding-left: calc(clamp(30px, 4.6vw, 40px) * .55); }
-.nitro .lbl { position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 2; width: clamp(30px, 4.6vw, 40px); aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #2a0f4a; border: 3px solid #ffd83a; color: #ffe98a; overflow: visible; font-size: clamp(9px, 1.4vw, 12px); line-height: 1; white-space: nowrap; letter-spacing: 0; box-shadow: 0 0 10px rgba(255,216,58,.55), 0 2px 0 rgba(0,0,0,.5); }
-/* the badge: a flickering pink-purple flame */
-.fire { display: block; width: 86%; height: 100%; margin-top: -18%; overflow: visible; transform-origin: 50% 95%; animation: fire .14s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px rgba(255,90,230,.8)); }
+.nitro { position: relative; width: clamp(190px, 28vw, 300px); height: 40px; display: flex; align-items: center; margin-bottom: 4px; }
+.nitro .lbl { position: relative; z-index: 2; flex: none; width: 30px; height: 40px; margin-right: -7px; display: flex; align-items: flex-end; justify-content: center; }
+.nitro .bar { position: relative; flex: 1; height: 8px; border-radius: 999px; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 1px 3px rgba(0,0,0,.45); }
+.nitro .bar i { position: relative; display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #ff4fc8, #b04bff); box-shadow: 0 0 8px rgba(214,90,255,.85); transition: width .12s linear; }
+/* the flame riding the tip */
+.nitro .bar i::after { content: ""; position: absolute; right: -9px; bottom: 1px; width: 17px; height: 22px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Cpath d='M16 1C18 9 26 13 27 23C28 32 22 39 16 39C9 39 4 33 5 25C5.6 20 8 17 10 14C10 18 11 21 13 22C12 14 13 7 16 1Z' fill='%23d667ff'/%3E%3Cpath d='M16 13C17 19 22 22 22 28C22 33 19 36 16 36C12.5 36 10 33 10.5 29C11 26 12.5 24 14 22.5C14 25 14.8 26.5 16 27C15.5 22 15 17.5 16 13Z' fill='%23ff58d0'/%3E%3Cpath d='M16 24C17 27 19 29 19 31.5C19 33.6 17.7 35 16 35C14.2 35 13 33.6 13.2 31.6C13.4 29.4 15 27.5 16 24Z' fill='%23fff4b8'/%3E%3C/svg%3E") center bottom / contain no-repeat; transform-origin: 50% 100%; transform: rotate(24deg); animation: ntip .12s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px rgba(255,90,230,.9)); }
+.nitro .bar i[style*="width: 0%"]::after { display: none; }
+@keyframes ntip { from { transform: rotate(18deg) scale(.88, .84); } to { transform: rotate(28deg) scale(1.05, 1.1); } }
+.nitro.on .bar { box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), 0 0 14px 2px rgba(220,80,255,.7); }
+.nitro.on .bar i { background: linear-gradient(90deg, #ff6ad4, #c46bff); }
+.nitro.on .bar i::after { width: 24px; height: 32px; right: -12px; animation-duration: .06s; }
+.nitro.full .bar { animation: nglow .7s ease-in-out infinite alternate; }
+@keyframes nglow { from { box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), 0 0 3px rgba(220,80,255,.4); } to { box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 0 14px 3px rgba(230,100,255,.85); } }
+/* the icon: a flickering pink-purple flame */
+.fire { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 95%; animation: fire .14s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px rgba(255,90,230,.8)); }
 .fire .f1 { fill: #d667ff; } .fire .f2 { fill: #ff58d0; } .fire .f3 { fill: #fff4b8; }
 @keyframes fire { from { transform: scale(.94, .9) skewX(-3deg); } to { transform: scale(1.04, 1.06) skewX(3deg); } }
 .nitro.on .fire { animation-duration: .06s; filter: drop-shadow(0 0 6px rgba(255,120,240,1)); }
 .nitro.on .fire .f3, .nitro.full .fire .f3 { fill: #fff; }
-.nitro .bar { position: relative; flex: 1; height: 58%; transform: skewX(-24deg); background: rgba(16,8,34,.72); border-right: 3px solid rgba(255,255,255,.25); box-shadow: 0 2px 0 rgba(0,0,0,.45); transition: box-shadow .2s; }
-.nitro .bar i { position: relative; display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff3fc8 0%, #c43cff 55%, #9d4dff 100%); box-shadow: 0 0 10px rgba(220,70,255,.7); transition: width .12s linear; }
-/* moving sheen across the fill */
-.nitro .bar i::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(255,255,255,.22) 22px 28px, transparent 28px 50px); background-size: 50px 100%; animation: nsheen .7s linear infinite; mix-blend-mode: screen; }
-/* the flare at the tip */
-.nitro .bar i::after { content: ""; position: absolute; right: -14px; top: 50%; width: 46px; height: 260%; transform: translateY(-50%) skewX(24deg); background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,.95) 50%, transparent 100%) center / 100% 9% no-repeat, radial-gradient(closest-side, #fff 0 22%, rgba(255,220,255,.9) 36%, rgba(255,120,240,.45) 62%, transparent 100%); filter: blur(.5px); animation: nflare .12s ease-in-out infinite alternate; opacity: 0; }
-.nitro .bar i[style*="width: 0%"]::after { display: none; }
-.nitro.on .bar i::after, .nitro.full .bar i::after { opacity: 1; }
-.nitro .bar i::after { opacity: .75; }
-@keyframes nsheen { to { background-position-x: 50px; } }
-@keyframes nflare { from { transform: translateY(-50%) skewX(24deg) scale(.85, .8); } to { transform: translateY(-50%) skewX(24deg) scale(1.1, 1.08); } }
-.nitro.on .bar { box-shadow: 0 0 18px 4px rgba(230,70,255,.75), 0 2px 0 rgba(0,0,0,.45); }
-.nitro.on .bar i::after { width: 96px; right: -40px; height: 340%; animation-duration: .06s; }
-.nitro.on .bar i::before { animation-duration: .25s; }
-.nitro.full .lbl { animation: nbadge .5s ease-in-out infinite alternate; }
-.nitro.full .bar { animation: nglow .7s ease-in-out infinite alternate; }
-@keyframes nbadge { to { box-shadow: 0 0 18px 4px rgba(255,216,58,.9), 0 2px 0 rgba(0,0,0,.5); } }
-@keyframes nglow { from { box-shadow: 0 0 4px 1px rgba(230,70,255,.5), 0 2px 0 rgba(0,0,0,.45); } to { box-shadow: 0 0 18px 5px rgba(240,100,255,.9), 0 2px 0 rgba(0,0,0,.45); } }
 /* pink speed streaks from the screen edges while N2O burns */
 .rush { inset: 0; opacity: 0; transition: opacity .25s; pointer-events: none;
   background: repeating-conic-gradient(from 0deg at 50% 58%, transparent 0deg 3.2deg, rgba(255,150,250,.32) 3.2deg 3.5deg, transparent 3.5deg 7.1deg, rgba(190,110,255,.26) 7.1deg 7.3deg);
