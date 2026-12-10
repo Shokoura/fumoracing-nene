@@ -21,7 +21,7 @@
     <canvas id="mini" width="220" height="220"></canvas>
   </div>
   <div id="hMeter" class="meter">
-    <div id="hNitro" class="nitro"><span class="lbl">N<sub>2</sub>O</span><div class="bar"><i id="hNitroFill"></i></div></div>
+    <div id="hNitro" class="nitro"><span class="lbl" aria-label="N2O"><svg class="fire" viewBox="0 0 32 40" aria-hidden="true"><path class="f1" d="M16 1C18 9 26 13 27 23C28 32 22 39 16 39C9 39 4 33 5 25C5.6 20 8 17 10 14C10 18 11 21 13 22C12 14 13 7 16 1Z"/><path class="f2" d="M16 13C17 19 22 22 22 28C22 33 19 36 16 36C12.5 36 10 33 10.5 29C11 26 12.5 24 14 22.5C14 25 14.8 26.5 16 27C15.5 22 15 17.5 16 13Z"/><path class="f3" d="M16 24C17 27 19 29 19 31.5C19 33.6 17.7 35 16 35C14.2 35 13 33.6 13.2 31.6C13.4 29.4 15 27.5 16 24Z"/></svg></span><div class="bar"><i id="hNitroFill"></i></div></div>
     <div id="hSpeed" class="speed"><b>0</b><small>km/h</small></div>
   </div>
   <div id="hMsg" class="msg"></div>
@@ -33,7 +33,7 @@
   <div id="stickzone" hidden><div id="stickbase"><div id="stickknob"></div></div></div>
   <div class="tl" id="tSteer"><button data-t="left" aria-label="Left"><i>◀</i></button><button data-t="right" aria-label="Right"><i>▶</i></button></div>
   <div class="tr">
-    <button data-t="nitro" class="nitro-btn" aria-label="N2O nitro"><i>N2O</i></button>
+    <button data-t="nitro" class="nitro-btn" aria-label="N2O nitro"><i><svg class="fire" viewBox="0 0 32 40" aria-hidden="true"><path class="f1" d="M16 1C18 9 26 13 27 23C28 32 22 39 16 39C9 39 4 33 5 25C5.6 20 8 17 10 14C10 18 11 21 13 22C12 14 13 7 16 1Z"/><path class="f2" d="M16 13C17 19 22 22 22 28C22 33 19 36 16 36C12.5 36 10 33 10.5 29C11 26 12.5 24 14 22.5C14 25 14.8 26.5 16 27C15.5 22 15 17.5 16 13Z"/><path class="f3" d="M16 24C17 27 19 29 19 31.5C19 33.6 17.7 35 16 35C14.2 35 13 33.6 13.2 31.6C13.4 29.4 15 27.5 16 24Z"/></svg><b>N2O</b></i></button>
     <button data-t="drift" class="drift" aria-label="Drift"><i>DRIFT</i></button>
     <button data-t="brake" class="brake" aria-label="Brake"><i>BRAKE</i></button>
     <button data-t="gas" class="gas" id="tGas" aria-label="Gas"><i>GAS</i></button>

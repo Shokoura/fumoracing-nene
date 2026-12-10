@@ -130,8 +130,13 @@ button { font: inherit; color: inherit; }
 /* N2O gauge: slanted neon bar (pink -> purple) with a white-hot flare riding the tip.
    Fills while drifting; hold N2O / X to burn it */
 .nitro { position: relative; width: clamp(190px, 28vw, 300px); height: clamp(30px, 4.6vw, 40px); display: flex; align-items: center; margin-bottom: 6px; padding-left: calc(clamp(30px, 4.6vw, 40px) * .55); }
-.nitro .lbl { position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 2; width: clamp(30px, 4.6vw, 40px); aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #2a0f4a; border: 3px solid #ffd83a; color: #ffe98a; font-size: clamp(9px, 1.4vw, 12px); line-height: 1; white-space: nowrap; letter-spacing: 0; box-shadow: 0 0 10px rgba(255,216,58,.55), 0 2px 0 rgba(0,0,0,.5); }
-.nitro .lbl sub { font-size: .65em; position: relative; top: .3em; }
+.nitro .lbl { position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 2; width: clamp(30px, 4.6vw, 40px); aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #2a0f4a; border: 3px solid #ffd83a; color: #ffe98a; overflow: visible; font-size: clamp(9px, 1.4vw, 12px); line-height: 1; white-space: nowrap; letter-spacing: 0; box-shadow: 0 0 10px rgba(255,216,58,.55), 0 2px 0 rgba(0,0,0,.5); }
+/* the badge: a flickering pink-purple flame */
+.fire { display: block; width: 86%; height: 100%; margin-top: -18%; overflow: visible; transform-origin: 50% 95%; animation: fire .14s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px rgba(255,90,230,.8)); }
+.fire .f1 { fill: #d667ff; } .fire .f2 { fill: #ff58d0; } .fire .f3 { fill: #fff4b8; }
+@keyframes fire { from { transform: scale(.94, .9) skewX(-3deg); } to { transform: scale(1.04, 1.06) skewX(3deg); } }
+.nitro.on .fire { animation-duration: .06s; filter: drop-shadow(0 0 6px rgba(255,120,240,1)); }
+.nitro.on .fire .f3, .nitro.full .fire .f3 { fill: #fff; }
 .nitro .bar { position: relative; flex: 1; height: 58%; transform: skewX(-24deg); background: rgba(16,8,34,.72); border-right: 3px solid rgba(255,255,255,.25); box-shadow: 0 2px 0 rgba(0,0,0,.45); transition: box-shadow .2s; }
 .nitro .bar i { position: relative; display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff3fc8 0%, #c43cff 55%, #9d4dff 100%); box-shadow: 0 0 10px rgba(220,70,255,.7); transition: width .12s linear; }
 /* moving sheen across the fill */
@@ -176,6 +181,9 @@ button { font: inherit; color: inherit; }
 #touch .tl button { width: clamp(76px, 16vw, 112px); height: clamp(76px, 16vw, 112px); font-size: clamp(28px, 5.5vw, 42px); border-radius: 26px; }
 #touch .tr button { width: clamp(62px, 11.5vw, 86px); height: clamp(62px, 11.5vw, 86px); font-size: clamp(12px, 2.2vw, 16px); }
 #touch .tr .nitro-btn { grid-area: n; background: rgba(143,44,255,.5); border-color: #d9a8ff; }
+#touch .nitro-btn i { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 100%; height: 100%; justify-content: center; }
+#touch .nitro-btn .fire { width: 46%; height: 50%; margin-top: 0; }
+#touch .nitro-btn b { font-weight: 400; font-size: .85em; line-height: 1; }
 #touch .tr .drift { grid-area: d; background: rgba(90,120,255,.42); }
 #touch .tr .brake { grid-area: b; background: rgba(230,70,90,.38); }
 #touch .tr .gas { grid-area: g; background: rgba(60,190,110,.42); }
