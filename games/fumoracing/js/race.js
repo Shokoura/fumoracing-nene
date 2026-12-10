@@ -66,6 +66,14 @@ class Box3Cp {
            Math.abs(dx * this.uy.x + dy * this.uy.y + dz * this.uy.z) <= this.hy &&
            Math.abs(dx * this.uz.x + dy * this.uz.y + dz * this.uz.z) <= this.hz;
   }
+  /** Same, but extended `below` metres under the box (falling out of the world) and `above` metres over it. */
+  containsFall(p, below, above) {
+    const dx = p.x - this.c.x, dy = p.y - this.c.y, dz = p.z - this.c.z;
+    const v = dx * this.uy.x + dy * this.uy.y + dz * this.uy.z;
+    return Math.abs(dx * this.ux.x + dy * this.ux.y + dz * this.ux.z) <= this.hx &&
+           Math.abs(dx * this.uz.x + dy * this.uz.y + dz * this.uz.z) <= this.hz &&
+           v >= -this.hy - below && v <= this.hy + above;
+  }
 }
 
 export class Race {
@@ -79,6 +87,7 @@ export class Race {
     this.path = new Path(gp.waypoints);
     this.cps = gp.checkpoints.map((c) => new Box3Cp(c));
     this.water = gp.water; this.falls = gp.falls;
+    this.fallBoxes = (gp.falls_obb || []).map((c) => new Box3Cp(c)); this.waterBoxes = (gp.water_obb || []).map((c) => new Box3Cp(c));
     this.laps = o.laps || 3; this.diff = DIFFICULTY[o.difficulty] || DIFFICULTY.normal;
     this.time = 0; this.state = 'countdown'; this.countdown = 4.2; this.lastCount = 4; this.events = [];
     this.karts = []; this.visuals = new Map(); this.projectiles = []; this.fx = [];
@@ -265,6 +274,8 @@ export class Race {
     const p = k.pos;
     if (p.y < this.world.minY - 40) return this.startFall(k);
     for (const b of this.falls) if (p.x > b[0] && p.x < b[3] && p.z > b[2] && p.z < b[5] && p.y > b[1] - 25 && p.y < b[4] + 0.2) return this.startFall(k);
+    for (const b of this.fallBoxes) if (b.containsFall(p, 25, 0.2)) return this.startFall(k);
+    for (const b of this.waterBoxes) if (b.containsFall(p, 25, 0.1)) return this.startFall(k, true);
     for (const b of this.water) if (p.x > b[0] && p.x < b[3] && p.z > b[2] && p.z < b[5] && p.y < b[4] + 0.1 && p.y > b[1] - 25) return this.startFall(k, true);
   }
   startFall(k, water) {

@@ -396,7 +396,7 @@ async function boot() {
     const gl = renderer.getContext(); if (!gl) throw new Error('WebGL is not available.');
     load.style.width = '10%';
     meta = await (await fetch('assets/tracks.json')).json(); trackList = meta.tracks;
-    for (const t of trackList) t.heavy = t.id === 'mistylake';
+    for (const t of trackList) t.heavy = t.id === 'mistylake' || t.id === 'mountains';
     load.style.width = '30%';
     models = await loadModels('assets/karts', { renderer });
     load.style.width = '85%';

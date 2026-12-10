@@ -105,7 +105,7 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
   const CELL = 90;
   const tmp = new THREE.Matrix4(), v = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
-    tmp.fromArray(instMat, i * 16);
+    tmp.fromArray(instMat, i * 16).transpose();   // exported row-major
     v.setFromMatrixPosition(tmp);
     const mi = instMesh[i], si = instSet[i];
     const identity = tmp.equals(new THREE.Matrix4());
@@ -180,11 +180,11 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
     if (b.mats.length === 1) {
       obj = new THREE.Mesh(geometry, materials.length === 1 ? materials[0] : materials);
       obj.matrixAutoUpdate = false;
-      obj.matrix.fromArray(instMat, b.mats[0] * 16);
+      obj.matrix.fromArray(instMat, b.mats[0] * 16).transpose();
       obj.matrixWorldNeedsUpdate = true;
     } else {
       obj = new THREE.InstancedMesh(geometry, materials.length === 1 ? materials[0] : materials, b.mats.length);
-      b.mats.forEach((ii, k) => { tmp.fromArray(instMat, ii * 16); obj.setMatrixAt(k, tmp); });
+      b.mats.forEach((ii, k) => { tmp.fromArray(instMat, ii * 16).transpose(); obj.setMatrixAt(k, tmp); });
       obj.instanceMatrix.needsUpdate = true;
       obj.computeBoundingSphere();
     }

@@ -47,14 +47,14 @@ def builtin_mesh(kind):
 
 
 class Exporter:
-    def __init__(self, cab, out, tex_max=512, lod=1):
+    def __init__(self, cab, out, tex_max=512, lod=1, max_extent=5000):
         load_all()
         self.env, self.bf = scene_files()
         self.sf = REG[cab]
         self.sc = Scene(self.bf, self.sf)
         self.out = out
         os.makedirs(out + '/tex', exist_ok=True)
-        self.tex_max = tex_max
+        self.tex_max = tex_max; self.max_extent = max_extent
         self.lod = lod
         self.meshes = []          # exported mesh records
         self.mesh_key = {}
@@ -306,6 +306,16 @@ class Exporter:
             self.inst_mesh.append(mi); self.inst_set.append(self.matset_key[sk])
             self.inst_mat.append(np.eye(4, dtype=np.float32))
             self.stats['instances'] += 1
+        # drop sky-scale backdrop pieces: they are far outside the play area and only produce streaks without the original skybox
+        keep = []
+        for i, mi in enumerate(self.inst_mesh):
+            rec = self.meshes[mi]; v = rec['_v']
+            M = self.inst_mat[i].astype(np.float64)
+            w = (np.c_[v, np.ones(len(v))] @ M.T)[:, :3] if len(v) else np.zeros((1, 3))
+            ext = float((w.max(0) - w.min(0)).max())
+            if ext > self.max_extent: self.stats['dropped_huge'] += 1; continue
+            keep.append(i)
+        self.inst_mesh = [self.inst_mesh[i] for i in keep]; self.inst_set = [self.inst_set[i] for i in keep]; self.inst_mat = [self.inst_mat[i] for i in keep]
         # collision
         coll = self.collision()
         # serialise
@@ -386,7 +396,7 @@ class Exporter:
 
     def gameplay(self):
         sc = self.sc; sf = self.sf
-        gp = {'start': [], 'waypoints': [], 'checkpoints': [], 'boxes': [], 'falls': [], 'water': [], '_boxgos': []}
+        gp = {'start': [], 'waypoints': [], 'checkpoints': [], 'boxes': [], 'falls': [], 'water': [], 'falls_obb': [], 'water_obb': [], '_boxgos': []}
         comp_by_name = collections.defaultdict(list)
         for pid, o in sf.objects.items():
             if o.type.name == 'MonoBehaviour':
@@ -433,9 +443,14 @@ class Exporter:
             pts = None
             bc, bo = sc.comp(g, 'BoxCollider')
             if bo is not None:
+                # box colliders are exported as oriented boxes (centre + half-extent axes), like the checkpoints
                 bd = bo.read_typetree(); c = bd['m_Center']; s = bd['m_Size']
-                v, n, uv, t = builtin_mesh('cube')
-                pts = v * np.array([s['x'], s['y'], s['z']]) + np.array([c['x'], c['y'], c['z']])
+                Wm = S @ M @ S
+                cw = Wm @ np.array([-c['x'], c['y'], c['z'], 1.0]); R = Wm[:3, :3]
+                ex = R @ np.array([s['x'], 0, 0]) / 2; ey = R @ np.array([0, s['y'], 0]) / 2; ez = R @ np.array([0, 0, s['z']]) / 2
+                r3 = lambda a: [round(float(x), 3) for x in a]
+                gp['water_obb' if d.get('_water') else 'falls_obb'].append({'c': r3(cw[:3]), 'ex': r3(ex), 'ey': r3(ey), 'ez': r3(ez)})
+                continue
             else:
                 mc, mo = sc.comp(g, 'MeshCollider')
                 if mo is not None:
@@ -445,8 +460,19 @@ class Exporter:
                         if cm is not None: pts = cm[0]
             if pts is None: continue
             w = (np.c_[pts, np.ones(len(pts))] @ M.T)[:, :3]; w[:, 0] *= -1
-            lo = w.min(0); hi = w.max(0)
-            gp['water' if d.get('_water') else 'falls'].append([round(float(x), 2) for x in (*lo, *hi)])
+            # mesh volumes: oriented bounding box from the collider's own axes (PCA), so tilted volumes are not inflated
+            ctr = (w.min(0) + w.max(0)) / 2
+            _, ev = np.linalg.eigh(np.cov((w - ctr).T) + np.eye(3) * 1e-9)
+            cols = [ev[:, i] for i in range(3)]
+            iy = max(range(3), key=lambda i: abs(cols[i][1]))
+            up = cols[iy] if cols[iy][1] >= 0 else -cols[iy]
+            others = [cols[i] for i in range(3) if i != iy]
+            ax = [others[0], up, others[1]]
+            loc = np.array([(w - ctr) @ a for a in ax]).T
+            lo2 = loc.min(0); hi2 = loc.max(0); mid = (lo2 + hi2) / 2; half = (hi2 - lo2) / 2
+            c2 = ctr + sum(mid[i] * ax[i] for i in range(3))
+            r3 = lambda a: [round(float(x), 3) for x in a]
+            gp['water_obb' if d.get('_water') else 'falls_obb'].append({'c': r3(c2), 'ex': r3(ax[0] * half[0]), 'ey': r3(ax[1] * half[1]), 'ez': r3(ax[2] * half[2])})
         return gp
 
 
@@ -455,5 +481,6 @@ if __name__ == '__main__':
     ap.add_argument('cab'); ap.add_argument('out')
     ap.add_argument('--tex-max', type=int, default=512)
     ap.add_argument('--lod', type=int, default=1)
+    ap.add_argument('--max-extent', type=float, default=5000)
     a = ap.parse_args()
-    Exporter(a.cab, a.out, a.tex_max, a.lod).run()
+    Exporter(a.cab, a.out, a.tex_max, a.lod, a.max_extent).run()
