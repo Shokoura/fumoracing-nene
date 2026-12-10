@@ -5,7 +5,7 @@ export class Input {
   constructor(root) {
     this.root = root;
     this.keys = new Set();
-    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false, stick: 0 };
+    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false, nitro: false, stick: 0 };
     this.itemPressed = false; this._itemPrev = false;
     this.pauseRequested = false;
     this.settings = { auto: true, style: 'buttons', tilt: false };
@@ -45,7 +45,7 @@ export class Input {
     } catch { return false; }
   }
 
-  /** wires up the on-screen controls (elements with data-t="left|right|gas|brake|drift|item") */
+  /** wires up the on-screen controls (elements with data-t="left|right|gas|brake|drift|nitro|item") */
   _bindTouch() {
     const area = document.getElementById('touch'); if (!area) return;
     const hold = (el, key) => {
@@ -83,7 +83,7 @@ export class Input {
   /** current driving command; call once per frame */
   read() {
     const k = this.keys; const t = this.touch;
-    let steer = 0, accel = 0, brake = 0, drift = false;
+    let steer = 0, accel = 0, brake = 0, drift = false, nitro = k.has('KeyX') || k.has('KeyN') || k.has('ControlLeft');
     if (k.has('ArrowLeft') || k.has('KeyA')) steer -= 1;
     if (k.has('ArrowRight') || k.has('KeyD')) steer += 1;
     if (k.has('ArrowUp') || k.has('KeyW')) accel = 1;
@@ -94,7 +94,7 @@ export class Input {
       if (this.settings.style === 'stick') steer += t.stick;
       else { if (t.left) steer -= 1; if (t.right) steer += 1; }
       if (this.tiltOn && this.settings.tilt) steer += this.tiltVal * 1.2;
-      if (t.gas) accel = 1; if (t.brake) brake = 1; if (t.drift) drift = true;
+      if (t.gas) accel = 1; if (t.brake) brake = 1; if (t.drift) drift = true; if (t.nitro) nitro = true;
       if (this.settings.auto && !t.brake) accel = Math.max(accel, 1);
     }
     const gp = this.gamepad();
@@ -102,6 +102,6 @@ export class Input {
     steer = clamp(steer, -1, 1);
     const item = this.itemPressed; this.itemPressed = false;
     const pause = this.pauseRequested; this.pauseRequested = false;
-    return { steer, accel, brake, drift, item, pause };
+    return { steer, accel, brake, drift, nitro, item, pause };
   }
 }

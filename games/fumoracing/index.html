@@ -16,6 +16,7 @@
   <div class="hud-tr"><div id="hTime" class="time">0:00.00</div><div id="hBest" class="best"></div><canvas id="mini" width="220" height="220"></canvas></div>
   <button id="hItem" class="item" aria-label="Use item" data-t="item"><span id="hItemIcon"></span></button>
   <div id="hSpeed" class="speed"><b>0</b><small>km/h</small></div>
+  <div id="hNitro" class="nitro"><span>N2O</span><div class="bar"><i id="hNitroFill"></i></div></div>
   <div id="hMsg" class="msg"></div>
   <div id="hWrong" class="wrong" hidden>WRONG WAY</div>
   <button id="hPause" class="pausebtn" aria-label="Pause">❚❚</button>
@@ -26,6 +27,7 @@
   <div id="stickzone" hidden><div id="stickbase"><div id="stickknob"></div></div></div>
   <div class="tl" id="tSteer"><button data-t="left" aria-label="Left"><i>◀</i></button><button data-t="right" aria-label="Right"><i>▶</i></button></div>
   <div class="tr">
+    <button data-t="nitro" class="nitro-btn" aria-label="N2O nitro"><i>N2O</i></button>
     <button data-t="drift" class="drift" aria-label="Drift"><i>DRIFT</i></button>
     <button data-t="brake" class="brake" aria-label="Brake"><i>BRAKE</i></button>
     <button data-t="gas" class="gas" id="tGas" aria-label="Gas"><i>GAS</i></button>

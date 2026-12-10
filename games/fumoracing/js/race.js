@@ -341,7 +341,8 @@ export class Race {
         if (fire) { this.useItem(k, behind); ai.itemWait = 2 + Math.random() * 3; }
       }
     }
-    return { steer, accel, brake, drift: false };
+    const nitro = k.nitro > 55 && Math.abs(steer) < 0.2 && k.grounded && accel > 0.5 || (k.nitroOn && k.nitro > 4 && Math.abs(steer) < 0.35);
+    return { steer, accel, brake, drift: false, nitro };
   }
 
   nearestBehind(k, maxD) {
@@ -470,7 +471,7 @@ export class Race {
       v.slashG.visible = k.slash > 0; if (k.slash > 0) v.slashG.rotation.y = this.time * 14;
       v.frogM.visible = k.frogT > 0; if (k.frogT > 0) v.frogM.rotation.y = this.time * 3;
       // flames
-      const on = k.boost > 0 || k.star > 0;
+      const on = k.boost > 0 || k.star > 0 || k.nitroOn;
       v.flame.visible = v.flame2.visible = on;
       if (on) { const s = 0.8 + Math.random() * 0.5; v.flame.scale.set(s, s, 0.8 + Math.random() * 0.9); v.flame2.scale.copy(v.flame.scale).multiplyScalar(0.6); }
       // shadow
@@ -521,7 +522,7 @@ export class Race {
     if (this.shake > 0) cam.position.add(new THREE.Vector3((Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25));
     cam.lookAt(this.camLook);
     const baseFov = portrait ? 72 : 62;
-    const targetFov = baseFov + clamp(sp / T.vmax, 0, 1.4) * 9 + (k.boost > 0 ? 8 : 0);
+    const targetFov = baseFov + clamp(sp / T.vmax, 0, 1.4) * 9 + (k.boost > 0 || k.nitroOn ? 8 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 4);
     if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   }

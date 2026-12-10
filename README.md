@@ -9,7 +9,7 @@ extracted from the original game files. See `tools/`.
 
 * 15 racers, 4 circuits (Purple Field, Forest, Winter Misty Lake, Mountains), 1/3/5 laps, Easy/Normal/Hard rivals
 * the original game's own engine, skid and dirt sound loops (cross-faded and pitch-shifted by speed), music and effects
-* arcade kart physics, drift hop + three mini-turbo levels, the original 25-item table (rank-based item pool, boost chains, stars, yin-yangs, homing snakes/Shanghai, frogs, bombs, shield, sword slash, character-exclusive items), AI rivals with rubber-banding
+* arcade kart physics, N2O nitro gauge, drift hop + three mini-turbo levels, the original 25-item table (rank-based item pool, boost chains, stars, yin-yangs, homing snakes/Shanghai, frogs, bombs, shield, sword slash, character-exclusive items), AI rivals with rubber-banding
 * best lap per circuit saved through the nenecookie save API (`Nene.onSave` / `Nene.onLoad`) and `localStorage`
 
 ## Install
@@ -26,6 +26,7 @@ No build step. About 38 MB in total.
 | Accelerate | Up / W | RT / A | automatic (toggle in Settings) or the GAS button |
 | Brake / reverse | Down / S | LT / B | BRAKE |
 | Drift | Space / Shift / Z | RB, LB / X | DRIFT (hold while turning, release for a boost) |
+| N2O (nitro) | X / N / Ctrl | – | N2O (hold; the gauge fills while you drift) |
 | Item | E / C | Y | tap the item box at the top of the screen |
 | Pause | Esc / P | Start | ❚❚ (or the launcher's menu handle) |
 

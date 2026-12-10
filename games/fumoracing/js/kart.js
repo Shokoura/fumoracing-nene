@@ -17,6 +17,10 @@ export const T = {
   boostMul: 1.32,
   driftLevels: [0.85, 1.8, 2.9],
   driftBoost: [0.55, 1.05, 1.6],
+  nitroMul: 1.3,       // top speed multiplier while N2O burns
+  nitroUse: 34,        // gauge per second while burning (100 = about 3 s)
+  nitroDrift: 17,      // gauge per second gained while drifting
+  nitroPerLevel: 6,    // bonus when a drift turbo fires
 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -44,7 +48,7 @@ export class Kart {
     this.invuln = 0;
     this.hold = 0;             // frozen at spawn / after respawn
     this.fallT = 0;            // >0 while "falling out of the world" before respawning
-    this.item = null; this.itemT = 0; this.itemUsed = {}; this.chain = null; this.shield = null; this.slash = 0; this.frozen = 0; this.frogT = 0;
+    this.item = null; this.itemT = 0; this.itemUsed = {}; this.chain = null; this.shield = null; this.slash = 0; this.frozen = 0; this.frogT = 0; this.nitro = 0; this.nitroOn = false;
     this.lap = 0; this.cpNext = 0; this.finished = false; this.finishTime = 0; this.lapStart = 0; this.lapTimes = []; this.best = Infinity;
     this.wp = 0; this.progress = 0; this.rank = 1; this.wrongWay = 0;
     this.lastCp = -1; this.respawnPoint = new THREE.Vector3(); this.respawnYaw = 0;
@@ -128,13 +132,16 @@ export class Kart {
 
     // ---------- driving ----------
     const off = (this.surface & 1) ? T.offroadMul : 1;
-    let vmax = this.maxSpeed * off * (this.boost > 0 ? this.boostMul : 1) * (this.star > 0 ? 1.12 : 1) * (this.frogT > 0 ? 0.62 : 1);
+    this.nitroOn = !!(inp.nitro && this.nitro > 0 && this.grounded && !spinning && this.speed > 4);
+    if (this.nitroOn) { this.nitro = Math.max(0, this.nitro - T.nitroUse * dt); if (!this._nitroWas) this.events.push('boost'); }
+    this._nitroWas = this.nitroOn;
+    let vmax = this.maxSpeed * off * (this.boost > 0 ? this.boostMul : 1) * (this.nitroOn ? T.nitroMul : 1) * (this.star > 0 ? 1.12 : 1) * (this.frogT > 0 ? 0.62 : 1);
     if (this.grounded) {
       let speed = this.speed;
       if (inp.accel > 0.01) {
         if (speed < vmax) {
           const k = 1 - Math.max(0, speed) / vmax;
-          speed += T.acc * (0.3 + 0.7 * k) * inp.accel * dt * (this.boost > 0 ? 2.4 : 1) * (off < 1 ? 0.8 : 1);
+          speed += T.acc * (0.3 + 0.7 * k) * inp.accel * dt * (this.boost > 0 || this.nitroOn ? 2.4 : 1) * (off < 1 ? 0.8 : 1);
         } else speed -= (speed - vmax) * Math.min(1, 2.2 * dt);
       } else if (speed > vmax) speed -= (speed - vmax) * Math.min(1, 2.2 * dt);
       if (inp.brake > 0.01) {
@@ -154,7 +161,7 @@ export class Kart {
       }
       if (!inp.drift) {
         if (d.on) { // release
-          if (d.level > 0) { this.giveBoost(T.driftBoost[d.level - 1], 1.28); speed = Math.max(speed, Math.min(vmax * 1.1, speed + 4)); }
+          if (d.level > 0) { this.nitro = Math.min(100, this.nitro + T.nitroPerLevel * d.level); this.giveBoost(T.driftBoost[d.level - 1], 1.28); speed = Math.max(speed, Math.min(vmax * 1.1, speed + 4)); }
           d.on = false; d.t = 0; d.level = 0;
         }
         d.armed = false;
@@ -162,6 +169,7 @@ export class Kart {
       if (d.on) {
         if (speed < 8 || spinning) { d.on = false; d.t = 0; d.level = 0; }
         else {
+          if (!this.nitroOn) this.nitro = Math.min(100, this.nitro + T.nitroDrift * dt);
           d.t += dt * (0.8 + 0.4 * clamp(-inp.steer * d.dir * 0.5 + 0.5, 0, 1));
           const lv = d.t > T.driftLevels[2] ? 3 : d.t > T.driftLevels[1] ? 2 : d.t > T.driftLevels[0] ? 1 : 0;
           if (lv !== d.level) { d.level = lv; if (lv > 0) this.events.push('driftlevel'); }
