@@ -59,7 +59,7 @@ function resize() {
 }
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-const audio = new Audio();
+const audio = new Audio(); window.__audio = audio;
 const input = new Input(document.body);
 function applySettings() {
   const s = save.settings;
@@ -213,7 +213,7 @@ async function startRace(trackId) {
   setScreen(h('div', { class: 'scr title' }, h('div', { class: 'logo' }, curTrack.name), lbl, h('div', { class: 'load' }, bar), h('div', { class: 'hint' }, curTrack.blurb)));
   audio.stopMusic(0.8);
   try {
-    audio.preload(['sfx_count', 'sfx_go', 'sfx_boost', 'sfx_pickup', 'sfx_hit', 'sfx_bomb', 'sfx_land', 'sfx_star', 'sfx_jump', 'sfx_freeze', 'sfx_ofuda', 'sfx_skid', curTrack.music]);
+    audio.preload(['sfx_count', 'sfx_go', 'sfx_boost', 'sfx_pickup', 'sfx_hit', 'sfx_bomb', 'sfx_land', 'sfx_star', 'sfx_jump', 'sfx_freeze', 'sfx_ofuda', 'sfx_skid', 'sfx_dirt', 'engine_idle', 'engine_accel', curTrack.music]);
     trackData = await loadTrack(`assets/tracks/${trackId}`, { renderer, onProgress: (p) => { bar.style.width = `${Math.round(p * 100)}%`; } });
   } catch (e) {
     console.error(e); lbl.textContent = 'Could not load this circuit: ' + e.message;

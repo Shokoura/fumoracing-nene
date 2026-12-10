@@ -8,6 +8,7 @@ The original is a Unity IL2CPP desktop build and cannot run on the web, so the g
 extracted from the original game files. See `tools/`.
 
 * 15 racers, 3 circuits (Purple Field, Forest, Winter Misty Lake), 1/3/5 laps, Easy/Normal/Hard rivals
+* the original game's own engine, skid and dirt sound loops (cross-faded and pitch-shifted by speed), music and effects
 * arcade kart physics, drift hop + three mini-turbo levels, item boxes (boost, bomb, ofuda, star), AI rivals with rubber-banding
 * best lap per circuit saved through the nenecookie save API (`Nene.onSave` / `Nene.onLoad`) and `localStorage`
 

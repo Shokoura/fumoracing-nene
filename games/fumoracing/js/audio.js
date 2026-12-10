@@ -65,25 +65,28 @@ export class Audio {
     try { m.s.stop(t + fade + 0.05); } catch { /* already stopped */ }
   }
 
-  // ---- engine: two detuned oscillators through a low-pass filter ----
-  startEngine() {
+  // ---- engine: the game's own idle / accelerate loops, cross-faded and pitch-shifted by speed (like the Unity AudioSources) ----
+  async startEngine() {
     if (!this.ctx || this.engine) return;
-    const c = this.ctx;
-    const o1 = c.createOscillator(), o2 = c.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square';
-    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; f.Q.value = 2;
-    const g = c.createGain(); g.gain.value = 0;
-    o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.sfxGain); o1.start(); o2.start();
-    this.engine = { o1, o2, f, g };
+    this.engine = { pending: true };
+    const [idle, accel, dirt, skid] = await Promise.all([this.load('engine_idle'), this.load('engine_accel'), this.load('sfx_dirt'), this.load('sfx_skid')]);
+    if (!this.engine || !this.engine.pending) return;
+    const c = this.ctx, mk = (buf, vol) => { if (!buf) return null; const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const g = c.createGain(); g.gain.value = 0; s.connect(g); g.connect(this.sfxGain); s.start(0, Math.random() * buf.duration * 0.5); return { s, g, vol }; };
+    this.engine = { idle: mk(idle, 0.5), accel: mk(accel, 0.55), dirt: mk(dirt, 0.6), skid: mk(skid, 0.5) };
   }
   updateEngine(speed01, accel, drifting, onGrass) {
-    const e = this.engine; if (!e) return; const t = this.ctx.currentTime;
-    const base = 52 + speed01 * 120 + (accel > 0.1 ? 14 : 0);
-    e.o1.frequency.setTargetAtTime(base, t, 0.06); e.o2.frequency.setTargetAtTime(base * 0.5 * (1.003), t, 0.06);
-    e.f.frequency.setTargetAtTime(380 + speed01 * 900 + (onGrass ? -150 : 0), t, 0.08);
-    e.g.gain.setTargetAtTime(0.045 + speed01 * 0.05 + (drifting ? 0.015 : 0), t, 0.08);
+    const e = this.engine; if (!e || e.pending) return; const t = this.ctx.currentTime;
+    const sp = Math.min(1.3, speed01), load = accel > 0.1 ? 1 : 0.55;
+    const set = (n, v, rate) => { if (!n) return; n.g.gain.setTargetAtTime(v * n.vol, t, 0.07); if (rate) n.s.playbackRate.setTargetAtTime(rate, t, 0.08); };
+    const mix = Math.min(1, sp * 2.6);
+    set(e.idle, (1 - mix) * 1.0, 0.9 + sp * 0.5);
+    set(e.accel, mix * load, 0.62 + sp * 0.95);
+    set(e.dirt, onGrass ? Math.min(1, sp * 1.6) : 0, 0.8 + sp * 0.5);
+    set(e.skid, drifting ? 0.8 : 0, 1);
   }
   stopEngine() {
-    const e = this.engine; if (!e) return; this.engine = null;
-    const t = this.ctx.currentTime; e.g.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => { try { e.o1.stop(); e.o2.stop(); } catch { /* */ } }, 300);
+    const e = this.engine; if (!e) return; this.engine = null; if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const k of ['idle', 'accel', 'dirt', 'skid']) { const n = e[k]; if (!n) continue; n.g.gain.setTargetAtTime(0, t, 0.05); setTimeout(() => { try { n.s.stop(); } catch { /* */ } }, 400); }
   }
 }
