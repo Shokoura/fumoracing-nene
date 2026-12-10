@@ -2,7 +2,7 @@
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { Kart, T } from './kart.js';
 import { World } from './world.js';
-import { Particles, makeShadow, makeItemBox, makeBomb, makeOfuda, makeFlame, makeRing } from './fx.js';
+import { Particles, makeShadow, makeOfuda, makeFlame, makeRing } from './fx.js';
 
 const TAU = Math.PI * 2;
 const wrapPI = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; if (a < -Math.PI) a += TAU; return a; };
@@ -10,7 +10,6 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const UP = new THREE.Vector3(0, 1, 0);
 
 export const DIFFICULTY = { easy: { skill: 0.84, rubber: 0.05 }, normal: { skill: 0.92, rubber: 0.07 }, hard: { skill: 1.0, rubber: 0.09 } };
-export const ITEMS = ['boost', 'bomb', 'ofuda', 'star'];
 
 /** The AI racing line (waypoints), also used for ranking karts. */
 class Path {
@@ -81,7 +80,7 @@ export class Race {
    * @param {object} o { track, models, scene, trackInfo, playerChar, difficulty, laps, aiCount, chars:[ids] }
    */
   constructor(o) {
-    this.o = o; this.scene = o.scene; this.models = o.models;
+    this.o = o; this.items = o.items; this.scene = o.scene; this.models = o.models;
     const gp = o.track.gameplay;
     this.world = new World(o.track.collision);
     this.path = new Path(gp.waypoints);
@@ -97,7 +96,7 @@ export class Race {
     this._pr = { idx: 0, t: 0, dist: 0 }; this._v = new THREE.Vector3(); this._v2 = new THREE.Vector3(); this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion();
 
     // item boxes
-    this.boxes = gp.boxes.map((p) => { const mesh = makeItemBox(); mesh.position.set(p[0], p[1] + 0.9, p[2]); this.root.add(mesh); return { pos: new THREE.Vector3(p[0], p[1] + 0.9, p[2]), mesh, cd: 0 }; });
+    this.boxes = gp.boxes.map((p) => { const mesh = this.items.makeBox(); mesh.position.set(p[0], p[1] + 0.9, p[2]); this.root.add(mesh); return { pos: new THREE.Vector3(p[0], p[1] + 0.9, p[2]), mesh, cd: 0 }; });
     // start grid
     this.grid = gp.start.map((s) => ({ p: new THREE.Vector3(...s.p), yaw: Math.atan2(s.f[0], s.f[2]) }));
 
@@ -143,7 +142,14 @@ export class Race {
     const shadow = makeShadow(); this.root.add(shadow);
     const mark = null;
     this.root.add(grp);
-    this.visuals.set(k, { grp, model, flame, flame2, shadow, fumo: model.getObjectByName('fumo') });
+    const shieldG = new THREE.Group(); shieldG.visible = false;
+    for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe36a })); shieldG.add(b); }
+    grp.add(shieldG);
+    const slashG = new THREE.Group(); slashG.visible = false;
+    for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 2.6), new THREE.MeshBasicMaterial({ color: 0xbfe9ff })); b.position.set(i ? 1.1 : -1.1, 0.9, 0.2); slashG.add(b); }
+    grp.add(slashG);
+    const frogM = this.items.model('frog', { size: 0.9 }); frogM.visible = false; frogM.position.set(0, 1.9, -0.1); grp.add(frogM);
+    this.visuals.set(k, { grp, model, flame, flame2, shadow, shieldG, slashG, frogM, fumo: model.getObjectByName('fumo') });
   }
 
   dispose() {
@@ -325,12 +331,27 @@ export class Race {
     if (k.item && !k.finished) {
       ai.itemWait -= h;
       if (ai.itemWait <= 0) {
-        const t = this.nearestAhead(k, 34);
-        if (k.item === 'bomb' || k.item === 'ofuda') { if (t || ai.itemWait < -7) { this.useItem(k, !t); ai.itemWait = 2 + Math.random() * 3; } }
-        else if (Math.abs(steer) < 0.35) { this.useItem(k); ai.itemWait = 2 + Math.random() * 3; }
+        const d = this.items.defs[k.item], kind = d.kind;
+        const t = this.nearestAhead(k, 45);
+        let fire = false, behind = false;
+        if (kind === 'throw' || kind === 'ofuda' || kind === 'frog') { if (t) fire = true; else if (ai.itemWait < -6) { fire = true; behind = !!this.nearestBehind(k, 30); } }
+        else if (kind === 'bomb') { fire = this.karts.some((o) => o !== k && !o.finished && o.pos.distanceTo(k.pos) < (d.range || 25) * 0.6) || ai.itemWait < -8; }
+        else if (kind === 'melee' || kind === 'shield') fire = this.karts.some((o) => o !== k && o.pos.distanceTo(k.pos) < 12) || ai.itemWait < -4;
+        else fire = Math.abs(steer) < 0.35;
+        if (fire) { this.useItem(k, behind); ai.itemWait = 2 + Math.random() * 3; }
       }
     }
     return { steer, accel, brake, drift: false };
+  }
+
+  nearestBehind(k, maxD) {
+    const f = k.forward(new THREE.Vector3());
+    for (const o of this.karts) {
+      if (o === k || o.finished) continue;
+      const dx = o.pos.x - k.pos.x, dz = o.pos.z - k.pos.z, d = Math.hypot(dx, dz);
+      if (d < maxD && d > 1 && (dx * f.x + dz * f.z) / d < -0.82) return o;
+    }
+    return null;
   }
 
   nearestAhead(k, maxD) {
@@ -350,7 +371,7 @@ export class Race {
     for (const b of this.boxes) {
       if (b.cd > 0) { b.cd -= dt; b.mesh.visible = b.cd <= 0; if (b.cd <= 0) b.mesh.scale.setScalar(0.01); }
       else if (b.mesh.scale.x < 1) b.mesh.scale.setScalar(Math.min(1, b.mesh.scale.x + dt * 3));
-      b.mesh.rotation.y += dt * 1.8; b.mesh.rotation.x = 0.35; b.mesh.position.y = b.pos.y + Math.sin(this.time * 2 + b.pos.x) * 0.15;
+      b.mesh.rotation.y += dt * 1.8; for (const m of b.mesh.userData.mats || []) m.color.setHSL((this.time * 0.35 + b.pos.x * 0.01) % 1, 0.9, 0.62); b.mesh.position.y = b.pos.y + Math.sin(this.time * 2 + b.pos.x) * 0.15;
       if (b.cd > 0) continue;
       for (const k of this.karts) {
         if (k.item || k.finished || k.fallT > 0) continue;
@@ -366,84 +387,54 @@ export class Race {
     }
   }
 
-  rollItem(k) {
-    const n = this.karts.length, f = n > 1 ? (k.rank - 1) / (n - 1) : 0;
-    const w = { boost: 0.46 - 0.12 * f, bomb: 0.34 - 0.2 * f, ofuda: 0.2 + 0.1 * f, star: 0.0 + 0.3 * f };
-    let r = Math.random() * (w.boost + w.bomb + w.ofuda + w.star);
-    for (const key of ITEMS) { if ((r -= w[key]) <= 0) return key; }
-    return 'boost';
-  }
+  rollItem(k) { return this.items.roll(k.rank - 1, k, this.time); }
 
   useItem(k, behind = false) {
-    const it = k.item; if (!it || k.spin > 0 || k.fallT > 0) return false;
-    k.item = null;
-    const f = k.forward(new THREE.Vector3());
-    if (it === 'boost') k.giveBoost(1.7, 1.38);
-    else if (it === 'star') { k.star = 6; k.giveBoost(1.2, 1.3); this.events.push({ type: 'star', kart: k }); }
-    else if (it === 'bomb') {
-      const mesh = makeBomb(); this.root.add(mesh);
-      const dir = behind ? f.clone().multiplyScalar(-1) : f.clone();
-      const pos = k.pos.clone().addScaledVector(dir, behind ? -2.0 : 2.0); pos.y += 1.0; if (behind) pos.copy(k.pos).addScaledVector(f, -2.2).add(new THREE.Vector3(0, 0.8, 0));
-      const vel = behind ? new THREE.Vector3(0, 2, 0).addScaledVector(f, -2) : f.clone().multiplyScalar(26 + Math.max(0, k.speed)).add(new THREE.Vector3(0, 8, 0));
-      this.projectiles.push({ type: 'bomb', mesh, pos, vel, owner: k, life: 4.5, arm: behind ? 0.5 : 0.25 });
-      this.events.push({ type: 'throw', kart: k });
-    } else if (it === 'ofuda') {
-      const target = this.nearestAhead(k, 140) || (k.rank > 1 ? this.order[k.rank - 2] : null);
-      const mesh = makeOfuda(); this.root.add(mesh);
-      const pos = k.pos.clone().addScaledVector(f, 2.2); pos.y += 1.0;
-      this.projectiles.push({ type: 'ofuda', mesh, pos, vel: f.clone().multiplyScalar(48 + Math.max(0, k.speed)), owner: k, target, life: 5, arm: 0.2 });
-      this.events.push({ type: 'throw', kart: k });
-    }
-    if (k.isPlayer) this.events.push({ type: 'useitem', item: it });
-    return true;
+    if (!k.item || k.spin > 0 || k.fallT > 0 || k.frozen > 0) return false;
+    return this.items.use(this, k, behind);
   }
 
-  explode(p, owner) {
-    const mesh = makeRing(); mesh.position.copy(p); mesh.scale.setScalar(0.5); this.root.add(mesh);
-    this.fx.push({ mesh, t: 0, life: 0.55, grow: 9 });
-    this.particles.burst(p.x, p.y, p.z, 0xff9a3c, 36, 14, 0.8); this.particles.burst(p.x, p.y, p.z, 0xffe27a, 18, 9, 0.5);
-    this.events.push({ type: 'explode', pos: p.clone() });
-    for (const k of this.karts) {
-      const d = k.pos.distanceTo(p);
-      if (d < 6.5) { if (k.hit()) { k.vel.y = 0; k.speed *= 0.4; if (k !== owner || true) this.events.push({ type: 'kartHit', kart: k }); } }
+  makeOfuda() { return makeOfuda(); }
+
+  /** Applies a hit to a kart: shields absorb it; `freeze` freezes instead of spinning out. Returns false when nothing happened. */
+  damage(k, { freeze = 0 } = {}) {
+    if (k.shield && k.shield.n > 0 && k.invuln <= 0 && k.star <= 0) { k.shield.n--; k.invuln = 0.6; this.events.push({ type: 'shieldhit', kart: k }); return false; }
+    if (freeze) {
+      if (k.invuln > 0 || k.star > 0) return false;
+      k.frozen = Math.max(freeze, 0.6); k.invuln = 2.0; k.boost = 0; k.drift.on = false; k.speed *= 0.25;
+      this.events.push({ type: 'kartHit', kart: k }); return true;
     }
+    if (k.hit()) { k.vel.y = 0; this.events.push({ type: 'kartHit', kart: k }); return true; }
+    return false;
+  }
+
+  explodeAt(p, range, color = 0xff9a3c) {
+    const mesh = makeRing(); mesh.material = mesh.material.clone(); mesh.material.color.setHex(color); mesh.position.copy(p); mesh.scale.setScalar(0.5); this.root.add(mesh);
+    this.fx.push({ mesh, t: 0, life: 0.7, grow: range });
+    this.particles.burst(p.x, p.y + 0.5, p.z, color, 48, 16, 0.9); this.particles.burst(p.x, p.y + 0.5, p.z, 0xffffff, 18, 10, 0.5);
+    this.events.push({ type: 'explode', pos: p.clone() });
   }
 
   updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
-      p.life -= dt; p.arm -= dt;
-      let dead = p.life <= 0;
-      if (p.type === 'bomb') {
-        p.vel.y -= 28 * dt;
-        p.pos.addScaledVector(p.vel, dt);
-        const g = this.world.ground(p.pos.x, p.pos.y + 0.6, p.pos.z, 0.6, 2.5);
-        if (g.found && p.pos.y - 0.55 < g.y && p.vel.y < 0) { p.pos.y = g.y + 0.55; p.vel.y = Math.abs(p.vel.y) * 0.35; p.vel.x *= 0.7; p.vel.z *= 0.7; if (p.vel.y < 2) p.vel.y = 0; }
-        p.mesh.rotation.x += dt * 6;
-        if (p.arm <= 0) for (const k of this.karts) { if (k.pos.distanceToSquared(p.pos) < 2.6 * 2.6 && k.invuln <= 0) { dead = true; break; } }
-        if (dead) this.explode(p.pos, p.owner);
-      } else if (p.type === 'ofuda') {
-        const t = p.target;
-        if (t && !t.finished) {
-          const want = this._v.copy(t.pos); want.y += 0.9; want.sub(p.pos); const d = want.length();
-          want.normalize().multiplyScalar(54);
-          p.vel.lerp(want, Math.min(1, dt * 5));
-          if (d < 1.9 && p.arm <= 0) { if (t.hit()) this.events.push({ type: 'kartHit', kart: t }); this.particles.burst(p.pos.x, p.pos.y, p.pos.z, 0xff7a7a, 20, 8, 0.6); dead = true; }
-        }
-        p.pos.addScaledVector(p.vel, dt);
-        const g = this.world.ground(p.pos.x, p.pos.y + 1, p.pos.z, 0.3, 3);
-        if (g.found && p.pos.y < g.y + 0.6) p.pos.y = g.y + 0.6;
-        // other karts in the way get hit too
-        if (!dead && p.arm <= 0) for (const k of this.karts) { if (k !== p.owner && k.pos.distanceToSquared(p.pos) < 1.8 * 1.8) { if (k.hit()) this.events.push({ type: 'kartHit', kart: k }); this.particles.burst(p.pos.x, p.pos.y, p.pos.z, 0xff7a7a, 16, 7, 0.5); dead = true; break; } }
-        p.mesh.rotation.y += dt * 9; p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
-      }
-      p.mesh.position.copy(p.pos);
-      if (dead) { this.root.remove(p.mesh); this.projectiles.splice(i, 1); }
+      if (!this.items.step(this, p, dt)) { this.root.remove(p.mesh); this.projectiles.splice(i, 1); }
     }
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]; f.t += dt; const u = f.t / f.life;
-      f.mesh.scale.setScalar(0.5 + u * f.grow); f.mesh.material.opacity = 0.8 * (1 - u);
+      f.mesh.scale.setScalar(0.5 + u * f.grow); f.mesh.material.opacity = 0.7 * (1 - u);
       if (u >= 1) { this.root.remove(f.mesh); this.fx.splice(i, 1); }
+    }
+    // per-kart item effects
+    for (const k of this.karts) {
+      if (k.chain) { k.chain.t -= dt; if (k.chain.t <= 0) { if (!k.item) { k.item = k.chain.item; if (k.isPlayer) this.events.push({ type: 'pickup', item: k.item }); } k.chain = null; } }
+      if (k.shield) { k.shield.t -= dt; if (k.shield.t <= 0 || k.shield.n <= 0) k.shield = null; }
+      if (k.frozen > 0) k.frozen -= dt;
+      if (k.frogT > 0) k.frogT -= dt;
+      if (k.slash > 0) {
+        k.slash -= dt;
+        for (const o of this.karts) { if (o === k || o.finished) continue; if (o.pos.distanceToSquared(k.pos) < 5.5 * 5.5 && !(o._slashed > this.time)) { if (this.damage(o) !== false) o._slashed = this.time + 0.8; } }
+      }
     }
   }
 
@@ -471,7 +462,13 @@ export class Race {
       // star: rainbow shimmer
       const mats = this.models.chars.get(k.charId);
       if (k.star > 0) { const c = new THREE.Color().setHSL((this.time * 1.5) % 1, 1, 0.45); mats.kartMat.emissive.copy(c); mats.fumoMat.emissive.copy(c); }
+      else if (k.frozen > 0) { mats.kartMat.emissive.setRGB(0.25, 0.5, 0.7); mats.fumoMat.emissive.setRGB(0.25, 0.5, 0.7); }
       else { mats.kartMat.emissive.setScalar(0); mats.fumoMat.emissive.setScalar(0); }
+      // item visuals
+      v.shieldG.visible = !!k.shield;
+      if (k.shield) v.shieldG.children.forEach((b, i) => { const a = this.time * 3 + i * Math.PI / 2; b.position.set(Math.cos(a) * 1.3, 0.9, Math.sin(a) * 1.3); b.visible = i < k.shield.n; });
+      v.slashG.visible = k.slash > 0; if (k.slash > 0) v.slashG.rotation.y = this.time * 14;
+      v.frogM.visible = k.frogT > 0; if (k.frogT > 0) v.frogM.rotation.y = this.time * 3;
       // flames
       const on = k.boost > 0 || k.star > 0;
       v.flame.visible = v.flame2.visible = on;

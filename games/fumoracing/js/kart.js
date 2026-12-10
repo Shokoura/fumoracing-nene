@@ -44,7 +44,7 @@ export class Kart {
     this.invuln = 0;
     this.hold = 0;             // frozen at spawn / after respawn
     this.fallT = 0;            // >0 while "falling out of the world" before respawning
-    this.item = null; this.itemT = 0;
+    this.item = null; this.itemT = 0; this.itemUsed = {}; this.chain = null; this.shield = null; this.slash = 0; this.frozen = 0; this.frogT = 0;
     this.lap = 0; this.cpNext = 0; this.finished = false; this.finishTime = 0; this.lapStart = 0; this.lapTimes = []; this.best = Infinity;
     this.wp = 0; this.progress = 0; this.rank = 1; this.wrongWay = 0;
     this.lastCp = -1; this.respawnPoint = new THREE.Vector3(); this.respawnYaw = 0;
@@ -93,6 +93,7 @@ export class Kart {
     if (this.hold > 0) { this.hold -= dt; this.vel.set(0, 0, 0); this.speed = 0; this.lat = 0; this.updateGround(world, dt, true); return; }
     if (this.fallT > 0) { this.fallT -= dt; this.vel.y -= T.gravity * dt; this.pos.addScaledVector(this.vel, dt); if (this.fallT <= 0) this.respawn(); return; }
 
+    if (this.frozen > 0) inp = { steer: 0, accel: 0, brake: 0.9, drift: false };
     const spinning = this.spin > 0;
     if (spinning) {
       this.spin -= dt;
@@ -127,7 +128,7 @@ export class Kart {
 
     // ---------- driving ----------
     const off = (this.surface & 1) ? T.offroadMul : 1;
-    let vmax = this.maxSpeed * off * (this.boost > 0 ? this.boostMul : 1) * (this.star > 0 ? 1.12 : 1);
+    let vmax = this.maxSpeed * off * (this.boost > 0 ? this.boostMul : 1) * (this.star > 0 ? 1.12 : 1) * (this.frogT > 0 ? 0.62 : 1);
     if (this.grounded) {
       let speed = this.speed;
       if (inp.accel > 0.01) {

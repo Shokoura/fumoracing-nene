@@ -1,0 +1,787 @@
+{
+ "BlueStar": {
+  "id": "BlueStar",
+  "kind": "throw",
+  "min": 2,
+  "max": 6,
+  "sound": "starblue",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 80.0,
+  "forceUp": 0.0,
+  "count": 8,
+  "fastSpeedCondition": 80.0,
+  "forceFast": 80.0,
+  "forceFastUp": 0.0,
+  "twoAction": 0,
+  "spread": [
+   0.0,
+   45.0,
+   90.0,
+   135.0,
+   180.0,
+   225.0,
+   270.0,
+   315.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "star",
+   "color": [
+    0.3,
+    0.55,
+    1
+   ],
+   "gravity": 25,
+   "stick": 45,
+   "bounce": 0,
+   "destroy": 1,
+   "life": 6,
+   "owner": 0
+  },
+  "icon": "icons/BlueStar.webp"
+ },
+ "Bnuuy": {
+  "id": "Bnuuy",
+  "kind": "frog",
+  "min": 1,
+  "max": 7,
+  "sound": "bnnuy",
+  "giveOnDone": null,
+  "char": "tewi",
+  "cooldown": 33.0,
+  "chance": 50.0,
+  "atStart": false,
+  "icon": "icons/Bnuuy.webp"
+ },
+ "Bomb": {
+  "id": "Bomb",
+  "kind": "bomb",
+  "min": 4,
+  "max": 6,
+  "sound": "bomb",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "range": 25.0,
+  "duration": 0.0,
+  "icon": "icons/Bomb.webp"
+ },
+ "DriftPlusPowerup": {
+  "id": "DriftPlusPowerup",
+  "kind": "boost",
+  "min": -1,
+  "max": -1,
+  "sound": "boost",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": true,
+  "duration": 5.0,
+  "accelAdd": 0.0,
+  "topspeedAdd": 0.0,
+  "driftSteerGain": 12.0,
+  "icon": "icons/DriftPlusPowerup.webp"
+ },
+ "FantasySeal": {
+  "id": "FantasySeal",
+  "kind": "throw",
+  "min": 2,
+  "max": 7,
+  "sound": "ofuda",
+  "giveOnDone": null,
+  "char": "reimu",
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 125.0,
+  "forceUp": 0.0,
+  "count": 1,
+  "fastSpeedCondition": 80.0,
+  "forceFast": 125.0,
+  "forceFastUp": 0.0,
+  "twoAction": 0,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "ball",
+   "color": [
+    1,
+    0.3,
+    0.35
+   ],
+   "gravity": 0,
+   "stick": 0,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 35,
+   "owner": 0,
+   "dist": 25
+  },
+  "icon": "icons/FantasySeal.webp"
+ },
+ "FreezeBomb": {
+  "id": "FreezeBomb",
+  "kind": "bomb",
+  "min": 1,
+  "max": 6,
+  "sound": "freezebomb",
+  "giveOnDone": null,
+  "char": "cirno",
+  "cooldown": 30.0,
+  "chance": 66.0,
+  "atStart": false,
+  "range": 25.0,
+  "duration": 0.75,
+  "icon": "icons/FreezeBomb.webp"
+ },
+ "Frog": {
+  "id": "Frog",
+  "kind": "frog",
+  "min": 0,
+  "max": 6,
+  "sound": "frog",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "icon": "icons/Frog.webp"
+ },
+ "FullPower": {
+  "id": "FullPower",
+  "kind": "fullpower",
+  "min": 7,
+  "max": 7,
+  "sound": "607206__fupicat__explode",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "duration": 11.0,
+  "accelAdd": 100.0,
+  "topspeedAdd": 50.0,
+  "driftSteerGain": 5.0,
+  "icon": "icons/FullPower.webp"
+ },
+ "Insanity": {
+  "id": "Insanity",
+  "kind": "throw",
+  "min": 2,
+  "max": 7,
+  "sound": "rock",
+  "giveOnDone": null,
+  "char": "reisen",
+  "cooldown": 35.0,
+  "chance": 59.0,
+  "atStart": false,
+  "force": 180.0,
+  "forceUp": 0.0,
+  "count": 1,
+  "fastSpeedCondition": 80.0,
+  "forceFast": 180.0,
+  "forceFastUp": 0.0,
+  "twoAction": 0,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "ball",
+   "color": [
+    0.95,
+    0.2,
+    0.9
+   ],
+   "gravity": 0,
+   "stick": 0,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 35,
+   "owner": 0,
+   "dist": 25
+  },
+  "icon": "icons/Insanity.webp"
+ },
+ "JumperFrog": {
+  "id": "JumperFrog",
+  "kind": "frog",
+  "min": 0,
+  "max": 6,
+  "sound": "frog",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "icon": "icons/JumperFrog.webp"
+ },
+ "MarisaShield": {
+  "id": "MarisaShield",
+  "kind": "shield",
+  "min": 0,
+  "max": 6,
+  "sound": "rock",
+  "giveOnDone": null,
+  "char": "marisa",
+  "cooldown": 36.0,
+  "chance": 66.0,
+  "atStart": false,
+  "duration": 20.0,
+  "icon": "icons/MarisaShield.webp"
+ },
+ "Ofuda": {
+  "id": "Ofuda",
+  "kind": "ofuda",
+  "min": 2,
+  "max": 7,
+  "sound": "ofuda",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 150.0,
+  "forceUp": 0.0,
+  "count": 1,
+  "fastSpeedCondition": 80.0,
+  "forceFast": 150.0,
+  "forceFastUp": 0.0,
+  "twoAction": 0,
+  "ofudaCooldown": 35.0,
+  "firstRacerTimeCondition": 20.0,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "ofuda",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "gravity": 0,
+   "stick": 0,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 35,
+   "owner": 0,
+   "homing": 6,
+   "dist": 60
+  },
+  "icon": "icons/Ofuda.webp"
+ },
+ "Power": {
+  "id": "Power",
+  "kind": "boost",
+  "min": 1,
+  "max": 4,
+  "sound": "boost",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "duration": 3.0,
+  "accelAdd": 100.0,
+  "topspeedAdd": 50.0,
+  "driftSteerGain": 5.0,
+  "icon": "icons/Power.webp"
+ },
+ "Power2": {
+  "id": "Power2",
+  "kind": "boost",
+  "min": 3,
+  "max": 6,
+  "sound": "boost",
+  "giveOnDone": "Power",
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "duration": 3.0,
+  "accelAdd": 100.0,
+  "topspeedAdd": 50.0,
+  "driftSteerGain": 5.0,
+  "icon": "icons/Power2.webp"
+ },
+ "Power3": {
+  "id": "Power3",
+  "kind": "boost",
+  "min": 6,
+  "max": 7,
+  "sound": "boost",
+  "giveOnDone": "Power2",
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "duration": 3.0,
+  "accelAdd": 100.0,
+  "topspeedAdd": 50.0,
+  "driftSteerGain": 5.0,
+  "icon": "icons/Power3.webp"
+ },
+ "RockThrow": {
+  "id": "RockThrow",
+  "kind": "throw",
+  "min": 2,
+  "max": 7,
+  "sound": "rock",
+  "giveOnDone": null,
+  "char": "suika",
+  "cooldown": 20.0,
+  "chance": 60.0,
+  "atStart": false,
+  "force": 200.0,
+  "forceUp": 12.0,
+  "count": 1,
+  "fastSpeedCondition": 90.0,
+  "forceFast": 250.0,
+  "forceFastUp": 14.0,
+  "twoAction": 1,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    3.0,
+    1.0
+   ]
+  ],
+  "proj": {
+   "model": "rock",
+   "color": [
+    0.5,
+    0.47,
+    0.44
+   ],
+   "gravity": 25,
+   "stick": 0,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 12,
+   "owner": 0
+  },
+  "icon": "icons/RockThrow.webp"
+ },
+ "SanaeSnakes": {
+  "id": "SanaeSnakes",
+  "kind": "throw",
+  "min": 2,
+  "max": 7,
+  "sound": "boost",
+  "giveOnDone": null,
+  "char": "sanae",
+  "cooldown": 32.0,
+  "chance": 60.0,
+  "atStart": false,
+  "force": 105.0,
+  "forceUp": 0.0,
+  "count": 2,
+  "fastSpeedCondition": 90.0,
+  "forceFast": 130.0,
+  "forceFastUp": 0.0,
+  "twoAction": 0,
+  "spread": [
+   -75.0,
+   75.0
+  ],
+  "offsets": [
+   [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   [
+    1.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "snake",
+   "gravity": 50,
+   "stick": 50,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 8,
+   "owner": 0,
+   "homing": 3,
+   "waypoint": 8,
+   "dist": 50,
+   "turn": 16
+  },
+  "icon": "icons/SanaeSnakes.webp"
+ },
+ "Shangai": {
+  "id": "Shangai",
+  "kind": "throw",
+  "min": 2,
+  "max": 7,
+  "sound": "bomb",
+  "giveOnDone": null,
+  "char": "alice",
+  "cooldown": 32.0,
+  "chance": 75.0,
+  "atStart": false,
+  "force": 110.0,
+  "forceUp": 15.0,
+  "count": 1,
+  "fastSpeedCondition": 90.0,
+  "forceFast": 145.0,
+  "forceFastUp": 10.0,
+  "twoAction": 0,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "shangai",
+   "gravity": 15,
+   "stick": 50,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 7,
+   "owner": 0,
+   "homing": 2,
+   "waypoint": 7,
+   "dist": 55,
+   "turn": 7
+  },
+  "icon": "icons/Shangai.webp"
+ },
+ "SwordSlash": {
+  "id": "SwordSlash",
+  "kind": "melee",
+  "min": 1,
+  "max": 6,
+  "sound": "404753__owlstorm__retro-video-game-sfx-explode-4",
+  "giveOnDone": null,
+  "char": "youmu",
+  "cooldown": 30.0,
+  "chance": 50.0,
+  "atStart": false,
+  "duration": 2.0,
+  "icon": "icons/SwordSlash.webp"
+ },
+ "WindBoost": {
+  "id": "WindBoost",
+  "kind": "wind",
+  "min": 1,
+  "max": 7,
+  "sound": "boost",
+  "giveOnDone": null,
+  "char": "aya",
+  "cooldown": 35.0,
+  "chance": 50.0,
+  "atStart": false,
+  "duration": 4.0,
+  "accelAdd": 50.0,
+  "topspeedAdd": 70.0,
+  "driftSteerGain": 5.5,
+  "distanceInterval": 32.0,
+  "maxItems": 16,
+  "icon": "icons/WindBoost.webp"
+ },
+ "YellowStar": {
+  "id": "YellowStar",
+  "kind": "throw",
+  "min": 1,
+  "max": 5,
+  "sound": "star",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 125.0,
+  "forceUp": 0.0,
+  "count": 3,
+  "fastSpeedCondition": 100.0,
+  "forceFast": 150.0,
+  "forceFastUp": 0.0,
+  "twoAction": 1,
+  "spread": [
+   0.0,
+   2.0,
+   -2.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    -1.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "star",
+   "color": [
+    1,
+    0.86,
+    0.15
+   ],
+   "gravity": 25,
+   "stick": 45,
+   "bounce": 0,
+   "destroy": 1,
+   "life": 6,
+   "owner": 0
+  },
+  "icon": "icons/YellowStar.webp"
+ },
+ "YinYang": {
+  "id": "YinYang",
+  "kind": "throw",
+  "min": 0,
+  "max": 5,
+  "sound": "yy",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 100.0,
+  "forceUp": 0.0,
+  "count": 1,
+  "fastSpeedCondition": 90.0,
+  "forceFast": 150.0,
+  "forceFastUp": 0.0,
+  "twoAction": 1,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "yinyang",
+   "tex": "pink",
+   "gravity": 25,
+   "stick": 45,
+   "bounce": 1,
+   "destroy": 0,
+   "life": 6,
+   "owner": 1
+  },
+  "icon": "icons/YinYang.webp"
+ },
+ "YinYang2": {
+  "id": "YinYang2",
+  "kind": "throw",
+  "min": 1,
+  "max": 6,
+  "sound": "yy",
+  "giveOnDone": "YinYang",
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 100.0,
+  "forceUp": 0.0,
+  "count": 1,
+  "fastSpeedCondition": 90.0,
+  "forceFast": 150.0,
+  "forceFastUp": 0.0,
+  "twoAction": 1,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "yinyang",
+   "tex": "cyan",
+   "gravity": 25,
+   "stick": 45,
+   "bounce": 1,
+   "destroy": 0,
+   "life": 6,
+   "owner": 1
+  },
+  "icon": "icons/YinYang2.webp"
+ },
+ "YinYangHoming": {
+  "id": "YinYangHoming",
+  "kind": "throw",
+  "min": 1,
+  "max": 5,
+  "sound": "yyh",
+  "giveOnDone": null,
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 100.0,
+  "forceUp": 0.0,
+  "count": 1,
+  "fastSpeedCondition": 80.0,
+  "forceFast": 135.0,
+  "forceFastUp": 0.0,
+  "twoAction": 1,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "yinyang",
+   "tex": "violet",
+   "gravity": 25,
+   "stick": 50,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 6,
+   "owner": 0,
+   "homing": 3,
+   "waypoint": 15,
+   "dist": 50,
+   "turn": 0
+  },
+  "icon": "icons/YinYangHoming.webp"
+ },
+ "YinYangHoming2": {
+  "id": "YinYangHoming2",
+  "kind": "throw",
+  "min": 5,
+  "max": 7,
+  "sound": "yyh",
+  "giveOnDone": "YinYangHoming",
+  "char": null,
+  "cooldown": 45.0,
+  "chance": 50.0,
+  "atStart": false,
+  "force": 110.0,
+  "forceUp": 0.0,
+  "count": 1,
+  "fastSpeedCondition": 80.0,
+  "forceFast": 135.0,
+  "forceFastUp": 0.0,
+  "twoAction": 1,
+  "spread": [
+   0.0
+  ],
+  "offsets": [
+   [
+    0.0,
+    0.0,
+    0.0
+   ]
+  ],
+  "proj": {
+   "model": "yinyang",
+   "tex": "blue",
+   "gravity": 25,
+   "stick": 50,
+   "bounce": 0,
+   "destroy": 0,
+   "life": 6,
+   "owner": 0,
+   "homing": 3,
+   "waypoint": 15,
+   "dist": 50,
+   "turn": 0
+  },
+  "icon": "icons/YinYangHoming2.webp"
+ }
+}

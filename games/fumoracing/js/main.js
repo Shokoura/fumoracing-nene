@@ -3,6 +3,7 @@ import { applyEnv } from './env.js';
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { loadTrack } from './track.js';
 import { loadModels } from './models.js';
+import { Items, ITEM_SFX } from './items.js';
 import { Race } from './race.js';
 import { T } from './kart.js';
 import { Audio } from './audio.js';
@@ -73,7 +74,7 @@ function applySettings() {
 const style = document.createElement('style'); style.textContent = '#touch.tilt #tSteer{display:none!important}'; document.head.append(style);
 
 // ------------------------------------------------------------------ data
-let models = null, trackList = [], meta = null, portraits = new Map();
+let items = null, models = null, trackList = [], meta = null, portraits = new Map();
 const screenEl = $('#screen');
 const setScreen = (el) => { screenEl.replaceChildren(el || ''); };
 
@@ -214,7 +215,7 @@ async function startRace(trackId) {
   setScreen(h('div', { class: 'scr title' }, h('div', { class: 'logo' }, curTrack.name), lbl, h('div', { class: 'load' }, bar), h('div', { class: 'hint' }, curTrack.blurb)));
   audio.stopMusic(0.8);
   try {
-    audio.preload(['sfx_count', 'sfx_go', 'sfx_boost', 'sfx_pickup', 'sfx_hit', 'sfx_bomb', 'sfx_land', 'sfx_star', 'sfx_jump', 'sfx_freeze', 'sfx_ofuda', 'sfx_skid', 'sfx_dirt', 'engine_idle', 'engine_accel', curTrack.music]);
+    audio.preload([...ITEM_SFX, 'sfx_count', 'sfx_go', 'sfx_boost', 'sfx_pickup', 'sfx_hit', 'sfx_bomb', 'sfx_land', 'sfx_star', 'sfx_jump', 'sfx_freeze', 'sfx_ofuda', 'sfx_skid', 'sfx_dirt', 'engine_idle', 'engine_accel', curTrack.music]);
     trackData = await loadTrack(`assets/tracks/${trackId}`, { renderer, onProgress: (p) => { bar.style.width = `${Math.round(p * 100)}%`; } });
   } catch (e) {
     console.error(e); lbl.textContent = 'Could not load this circuit: ' + e.message;
@@ -232,7 +233,7 @@ function buildRace() {
   camera.far = t.far; camera.clearViewOffset(); camera.updateProjectionMatrix();
   const others = models.list.map((c) => c.id).filter((id) => id !== save.last.char);
   for (let i = others.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [others[i], others[j]] = [others[j], others[i]]; }
-  race = new Race({ track: trackData, models, scene: raceScene, trackInfo: t, playerChar: save.last.char, chars: others, difficulty: save.last.diff, laps: save.last.laps, aiCount: 7 });
+  race = new Race({ track: trackData, models, items, scene: raceScene, trackInfo: t, playerChar: save.last.char, chars: others, difficulty: save.last.diff, laps: save.last.laps, aiCount: 7 });
   race.player.name = (window.Nene?.user?.username) || 'You';
   mini = makeMinimap(race);
   state = 'race'; paused = false; resultsT = 0; hudCache = {};
@@ -268,7 +269,6 @@ function drawMinimap() {
   for (const k of race.karts) { const [x, y] = toXY(k.pos); ctx.beginPath(); ctx.arc(x, y, k.isPlayer ? 7 : 5, 0, 7); ctx.fillStyle = k.isPlayer ? '#ffe45c' : '#ff5c8a'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke(); }
 }
 
-const ICON = { boost: '⚡', bomb: '💣', ofuda: '📜', star: '⭐' };
 function updateHud() {
   const p = race.player, n = race.karts.length;
   const set = (id, v, prop = 'textContent') => { if (hudCache[id] !== v) { hudCache[id] = v; $(id)[prop] = v; } };
@@ -276,7 +276,7 @@ function updateHud() {
   set('#hLap', `LAP ${Math.min(p.lap || 1, race.laps)}/${race.laps}`);
   set('#hTime', race.state === 'countdown' ? '0:00.00' : fmt(p.finished ? p.finishTime : race.raceTime));
   set('#hSpeed', `<b>${Math.round(Math.abs(p.speed) * 3.6)}</b><small>km/h</small>`, 'innerHTML');
-  const it = p.item; set('#hItemIcon', it ? ICON[it] : '');
+  const it = p.item; set('#hItemIcon', it ? `<img src="${items.icon(it)}" alt="">` : '', 'innerHTML');
   $('#hItem').classList.toggle('has', !!it);
   $('#hWrong').hidden = p.wrongWay < 1.2;
   drawMinimap();
@@ -291,7 +291,9 @@ function handleRaceEvents() {
       case 'boost': if (e.kart === P) audio.sfx('sfx_boost', { vol: 0.8 }); break;
       case 'driftlevel': if (e.kart === P) audio.sfx('sfx_star', { vol: 0.35, rate: 1 + 0.2 * P.drift.level }); break;
       case 'pickup': audio.sfx('sfx_pickup', { vol: 0.9 }); break;
-      case 'useitem': audio.sfx(e.item === 'ofuda' ? 'sfx_ofuda' : e.item === 'bomb' ? 'sfx_jump' : 'sfx_boost', { vol: 0.8 }); break;
+      case 'useitem': audio.sfx(items.sfx(e.item), { vol: e.kart === P ? 0.85 : 0.4 }); break;
+      case 'frogged': audio.sfx('sfx_frog', { vol: e.kart === P ? 0.9 : 0.4 }); break;
+      case 'shieldhit': audio.sfx('sfx_hit', { vol: 0.5, rate: 1.8 }); break;
       case 'star': audio.sfx('sfx_star', { vol: 0.9, rate: 0.9 }); break;
       case 'explode': audio.sfx('sfx_bomb', { vol: clamp(1 - e.pos.distanceTo(P.pos) / 120, 0.1, 1) }); break;
       case 'kartHit': case 'hit': audio.sfx('sfx_hit', { vol: e.kart === P ? 1 : 0.45 }); break;
@@ -398,6 +400,7 @@ async function boot() {
     for (const t of trackList) t.heavy = t.id === 'mistylake' || t.id === 'mountains';
     load.style.width = '30%';
     models = await loadModels('assets/karts', { renderer });
+    items = await Items.load('assets/items', renderer);
     load.style.width = '85%';
     makePortraits();
     load.style.width = '100%';

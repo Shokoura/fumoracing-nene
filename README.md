@@ -9,7 +9,7 @@ extracted from the original game files. See `tools/`.
 
 * 15 racers, 4 circuits (Purple Field, Forest, Winter Misty Lake, Mountains), 1/3/5 laps, Easy/Normal/Hard rivals
 * the original game's own engine, skid and dirt sound loops (cross-faded and pitch-shifted by speed), music and effects
-* arcade kart physics, drift hop + three mini-turbo levels, item boxes (boost, bomb, ofuda, star), AI rivals with rubber-banding
+* arcade kart physics, drift hop + three mini-turbo levels, the original 25-item table (rank-based item pool, boost chains, stars, yin-yangs, homing snakes/Shanghai, frogs, bombs, shield, sword slash, character-exclusive items), AI rivals with rubber-banding
 * best lap per circuit saved through the nenecookie save API (`Nene.onSave` / `Nene.onLoad`) and `localStorage`
 
 ## Install
@@ -58,6 +58,10 @@ open http://localhost:8099/games/fumoracing/
 (see the header of each script). Mistylake and Mountains need `--max-extent 1e9` so the huge lake/backdrop
 pieces are kept. The game's custom Unity shaders are emulated at runtime in `js/track.js`: the second layer of
 `LayeredHeightSurface` (snow/grass above or below a height, world or object space) and `SnowySurface` (UV mask).
+
+Items: `tools/export_items.py` dumps `Resources_moved/Items/*.asset` (rank ranges, force, counts, spreads, durations, character
+conditions) plus icons and the item models; `js/items.js` interprets them. Sky, fog, ambient and sun come from each scene's
+RenderSettings (`tools/export_env.py`).
 
 ## Credits and licensing
 
