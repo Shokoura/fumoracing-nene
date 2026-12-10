@@ -239,7 +239,7 @@ export class Items {
       if (o.fallT > 0) continue;
       const dx = o.pos.x - p.pos.x, dz = o.pos.z - p.pos.z, dy = o.pos.y + 0.6 - p.pos.y;
       if (dx * dx + dz * dz < 2.0 * 2.0 && Math.abs(dy) < 1.8) {
-        if (P.attach) { o.frogT = P.attach; race.events.push({ type: 'frogged', kart: o }); race.particles.burst(p.pos.x, p.pos.y, p.pos.z, 0x7bd86a, 16, 6, 0.5); kill = true; break; }
+        if (P.attach) { if (!o.remote) o.frogT = P.attach; race.events.push({ type: 'frogged', kart: o }); race.particles.burst(p.pos.x, p.pos.y, p.pos.z, 0x7bd86a, 16, 6, 0.5); kill = true; break; }
         if (race.damage(o, {}) !== false) race.particles.burst(p.pos.x, p.pos.y, p.pos.z, 0xffe27a, 14, 7, 0.5);
         p.hit.add(o);
         if (P.destroy || P.homing) { kill = true; break; }

@@ -106,3 +106,14 @@ export function makeRing() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
   return m;
 }
+
+/** A player name floating over a kart (online races). */
+export function makeTag(text) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.font = '800 38px "Pretendard", sans-serif'; const w = Math.min(244, g.measureText(text).width + 28);
+  g.fillStyle = 'rgba(16,10,34,.78)'; g.beginPath(); g.roundRect((256 - w) / 2, 6, w, 52, 14); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 34, 230);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true })); s.scale.set(2.4, 0.6, 1);
+  return s;
+}

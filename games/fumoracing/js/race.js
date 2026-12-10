@@ -2,7 +2,7 @@
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { Kart, T } from './kart.js';
 import { World } from './world.js';
-import { Particles, makeShadow, makeOfuda, makeFlame, makeRing } from './fx.js';
+import { Particles, makeShadow, makeOfuda, makeFlame, makeRing, makeTag } from './fx.js';
 
 const TAU = Math.PI * 2;
 const wrapPI = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; if (a < -Math.PI) a += TAU; return a; };
@@ -101,6 +101,45 @@ export class Race {
     this.grid = gp.start.map((s) => ({ p: new THREE.Vector3(...s.p), yaw: Math.atan2(s.f[0], s.f[2]) }));
 
     // karts
+    this.online = !!o.roster; this.hooks = o.hooks || {};
+    if (o.roster) this.buildRoster(o); else this.buildSolo(o);
+    // initial path position
+    for (const k of this.karts) {
+      this.path.project(k.pos, this.path.n - 1, this._pr); k.wp = this._pr.idx; k.pathT = this._pr.t;
+      k.frac = this._pr.idx + this._pr.t; k.progress = k.frac - this.path.n;
+      k.respawnPoint.copy(k.pos); k.respawnYaw = k.yaw;
+      k.cpNext = 0; k.lap = 0;
+    }
+    this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camYaw = this.player.yaw; this.camInit = false;
+    this.fov = 60; this.shake = 0;
+    this.input = { steer: 0, accel: 0, brake: 0, drift: false, item: false };
+    this._itemWas = false;
+  }
+
+  newAI() { return { offset: (Math.random() - 0.5) * 0.9, wob: Math.random() * 10, stuck: 0, itemWait: 1 + Math.random() * 3, skill: this.diff.skill * (0.95 + Math.random() * 0.07), line: Math.random() }; }
+
+  /** Online: the host sends the full grid, [{char, name, peer (0 = AI), slot}] in kart order. */
+  buildRoster(o) {
+    const used = new Set();
+    o.roster.forEach((r, i) => {
+      const cid = this.models.chars.has(r.char) ? r.char : 'reimu';
+      let slot = r.slot | 0; if (slot < 0 || slot >= this.grid.length || used.has(slot)) slot = [...this.grid.keys()].find((x) => !used.has(x)) ?? 0; used.add(slot);
+      const me = r.peer === o.me;
+      const k = new Kart(`k${i}`, { charId: cid, isPlayer: me, name: String(r.name || this.models.chars.get(cid).name).slice(0, 24) });
+      k.idx = i; k.peer = r.peer | 0; k.human = k.peer > 0;
+      k.remote = o.isHost ? (k.human && !me) : !me;   // the host simulates the AI karts, everyone simulates their own kart
+      const g = this.grid[slot]; k.place(g.p.clone().add(new THREE.Vector3(0, 0.6, 0)), g.yaw); k.hold = 0; k.progress = 0;
+      if (!k.remote && !me) k.ai = this.newAI();
+      this.addVisual(k); this.karts.push(k);
+      if (me) this.player = k;
+    });
+    if (!this.player) this.player = this.karts[0];
+  }
+
+  /** Lets this client drive a kart whose owner left (the AI takes over). */
+  takeOver(k) { if (!k.remote) return; k.remote = false; k.net = null; if (!k.isPlayer) k.ai = this.newAI(); }
+
+  buildSolo(o) {
     const ids = o.chars.slice();
     const n = Math.min(this.grid.length, 1 + (o.aiCount ?? 7));
     const order = [...Array(n).keys()];
@@ -113,7 +152,8 @@ export class Race {
       const g = this.grid[slot];
       k.place(g.p.clone().add(new THREE.Vector3(0, 0.6, 0)), g.yaw);
       k.hold = 0; k.progress = 0;
-      if (!isPlayer) k.ai = { offset: (Math.random() - 0.5) * 0.9, wob: Math.random() * 10, stuck: 0, itemWait: 1 + Math.random() * 3, skill: this.diff.skill * (0.95 + Math.random() * 0.07), line: Math.random() };
+      if (!isPlayer) k.ai = this.newAI();
+      k.idx = this.karts.length;
       this.addVisual(k);
       this.karts.push(k);
       return k;
@@ -121,17 +161,6 @@ export class Race {
     this.player = mk(o.playerChar, true, playerSlot, 0);
     let ai = 0;
     for (const s of slots) mk(ids[ai % ids.length], false, s, ai++);
-    // initial path position
-    for (const k of this.karts) {
-      this.path.project(k.pos, this.path.n - 1, this._pr); k.wp = this._pr.idx; k.pathT = this._pr.t;
-      k.frac = this._pr.idx + this._pr.t; k.progress = k.frac - this.path.n;
-      k.respawnPoint.copy(k.pos); k.respawnYaw = k.yaw;
-      k.cpNext = 0; k.lap = 0;
-    }
-    this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camYaw = this.player.yaw; this.camInit = false;
-    this.fov = 60; this.shake = 0;
-    this.input = { steer: 0, accel: 0, brake: 0, drift: false, item: false };
-    this._itemWas = false;
   }
 
   addVisual(k) {
@@ -149,6 +178,7 @@ export class Race {
     for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 2.6), new THREE.MeshBasicMaterial({ color: 0xbfe9ff })); b.position.set(i ? 1.1 : -1.1, 0.9, 0.2); slashG.add(b); }
     grp.add(slashG);
     const frogM = this.items.model('frog', { size: 0.9 }); frogM.visible = false; frogM.position.set(0, 1.9, -0.1); grp.add(frogM);
+    if (k.human && !k.isPlayer) { const tag = makeTag(k.name); tag.position.set(0, 2.55, 0); grp.add(tag); }
     this.visuals.set(k, { grp, model, flame, flame2, shadow, shieldG, slashG, frogM, fumo: model.getObjectByName('fumo') });
   }
 
@@ -163,7 +193,7 @@ export class Race {
     this.events.length = 0;
     this.input = input;
     if (this.state === 'countdown') {
-      this.countdown -= dt;
+      this.countdown -= Math.min(dt, 0.1);
       const c = Math.ceil(this.countdown - 1);
       if (c !== this.lastCount) { this.lastCount = c; if (c >= 1 && c <= 3) this.events.push({ type: 'count', n: c }); }
       if (this.countdown <= 1) { this.state = 'racing'; this.raceTime = 0; this.events.push({ type: 'go' }); for (const k of this.karts) k.lapStart = 0; }
@@ -186,17 +216,33 @@ export class Race {
     this.particles.update(dt);
     if (this.state === 'finishing') {
       this.endTimer -= dt;
-      if (this.endTimer <= 0 || this.karts.every((k) => k.finished || !k.isPlayer && k.progress > this.path.n * this.laps + 2)) this.finish();
+      if (this.endTimer <= 0 || this.karts.every((k) => k.finished || !k.isPlayer && !k.human && k.progress > this.path.n * this.laps + 2)) this.finish();
     }
   }
 
+  /** Online: everyone waits on the grid until the host says go. */
+  begin() { if (this.state === 'waiting') this.state = 'countdown'; }
+
   stepKart(k, h, racing) {
+    if (k.remote) return this.stepRemote(k, h);
     let inp;
     if (k.isPlayer) inp = (racing && !k.finished) ? this.input : { steer: 0, accel: k.finished ? 0 : 0, brake: k.finished ? 0.2 : 0, drift: false };
     else inp = racing ? this.aiInput(k, h) : { steer: 0, accel: 0, brake: 0, drift: false };
     if (k.isPlayer && k.finished) inp = this.autoDrive(k, h);
     if (this.state === 'countdown' && k.isPlayer && this.countdown < 2.2 && this.input.accel > 0.5) k._early = true; // rocket start bookkeeping
     k.update(h, inp, this.world);
+  }
+
+  /** Remote karts follow the last received state, extrapolated a little along their velocity. */
+  stepRemote(k, h) {
+    const n = k.net; if (!n) return;
+    const age = Math.min(0.25, (performance.now() - n.at) / 1000);
+    const tx = n.p[0] + n.v[0] * age, ty = n.p[1] + n.v[1] * age, tz = n.p[2] + n.v[2] * age;
+    const dx = tx - k.pos.x, dy = ty - k.pos.y, dz = tz - k.pos.z;
+    if (dx * dx + dy * dy + dz * dz > 144) k.pos.set(tx, ty, tz);
+    else { const a = 1 - Math.exp(-h * 12); k.pos.x += dx * a; k.pos.y += dy * a; k.pos.z += dz * a; }
+    k.yaw += wrapPI(n.yaw - k.yaw) * (1 - Math.exp(-h * 14));
+    k.vel.set(n.v[0], n.v[1], n.v[2]);
   }
 
   autoDrive(k, h) { const a = this.aiInput(k, h); a.accel = 0.8; return a; }
@@ -210,13 +256,16 @@ export class Race {
       if (Math.abs(a.pos.y - b.pos.y) > 1.6) continue;
       const d = Math.hypot(dx, dz), R = 1.55;
       if (d >= R || d < 1e-4) continue;
-      const nx = dx / d, nz = dz / d, pen = (R - d) * 0.5;
-      a.pos.x -= nx * pen; a.pos.z -= nz * pen; b.pos.x += nx * pen; b.pos.z += nz * pen;
-      if (a.star > 0 && b.star <= 0) b.hit(); else if (b.star > 0 && a.star <= 0) a.hit();
+      if (a.remote && b.remote) continue;
+      const nx = dx / d, nz = dz / d, pen = (R - d) * (a.remote || b.remote ? 1 : 0.5);
+      if (!a.remote) { a.pos.x -= nx * pen; a.pos.z -= nz * pen; }
+      if (!b.remote) { b.pos.x += nx * pen; b.pos.z += nz * pen; }
+      if (a.star > 0 && b.star <= 0) { if (!b.remote) b.hit(); } else if (b.star > 0 && a.star <= 0) { if (!a.remote) a.hit(); }
       const rv = (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz;
       if (rv > 0) {
-        const imp = rv * 0.35; a.speed *= 0.985; b.speed *= 0.985;
-        a.lat -= imp * 0.4; b.lat += imp * 0.4; // slide apart a little
+        const imp = rv * 0.35;
+        if (!a.remote) { a.speed *= 0.985; a.lat -= imp * 0.4; }
+        if (!b.remote) { b.speed *= 0.985; b.lat += imp * 0.4; } // slide apart a little
         if (rv > 5) { a.events.push('bump'); b.events.push('bump'); }
       }
     }
@@ -230,6 +279,10 @@ export class Race {
     let d = f - k.frac;
     if (d < -this.path.n / 2) d += this.path.n; else if (d > this.path.n / 2) d -= this.path.n;
     k.frac = (k.frac + d + this.path.n * 100) % this.path.n;
+    if (k.remote) {
+      if (k.netFinished && !k.finished && (this.state === 'racing' || this.state === 'finishing')) { k.finished = true; k.finishTime = k.netFinishTime || this.raceTime; this.finishOrder.push(k); k.item = null; }
+      return;
+    }
     k.progress += d;
     // wrong way
     k.wrongWay = k.isPlayer ? (k.speed > 6 && d < -0.002 ? Math.min(2, k.wrongWay + 0.03) : Math.max(0, k.wrongWay - 0.03)) : 0;
@@ -255,7 +308,7 @@ export class Race {
 
   kartFinished(k) {
     k.finished = true; k.finishTime = this.raceTime; this.finishOrder.push(k);
-    if (k.isPlayer) { this.events.push({ type: 'playerfinish', place: this.finishOrder.length }); this.state = 'finishing'; this.endTimer = 14; }
+    if (k.isPlayer) { this.events.push({ type: 'playerfinish', place: this.finishOrder.length }); this.state = 'finishing'; this.endTimer = this.online ? 40 : 14; }
     k.item = null;
   }
 
@@ -276,7 +329,7 @@ export class Race {
   }
 
   checkHazards(k) {
-    if (k.fallT > 0 || k.hold > 0) return;
+    if (k.remote || k.fallT > 0 || k.hold > 0) return;
     const p = k.pos;
     if (p.y < this.world.minY - 40) return this.startFall(k);
     for (const b of this.falls) if (p.x > b[0] && p.x < b[3] && p.z > b[2] && p.z < b[5] && p.y > b[1] - 25 && p.y < b[4] + 0.2) return this.startFall(k);
@@ -375,10 +428,10 @@ export class Race {
       b.mesh.rotation.y += dt * 1.8; for (const m of b.mesh.userData.mats || []) m.color.setHSL((this.time * 0.35 + b.pos.x * 0.01) % 1, 0.9, 0.62); b.mesh.position.y = b.pos.y + Math.sin(this.time * 2 + b.pos.x) * 0.15;
       if (b.cd > 0) continue;
       for (const k of this.karts) {
-        if (k.item || k.finished || k.fallT > 0) continue;
+        if (k.remote || k.item || k.finished || k.fallT > 0) continue;
         const dx = k.pos.x - b.pos.x, dz = k.pos.z - b.pos.z;
         if (dx * dx + dz * dz < 4.2 && Math.abs(k.pos.y + 0.6 - b.pos.y) < 2.6) {
-          b.cd = 3.5; b.mesh.visible = false;
+          b.cd = 3.5; b.mesh.visible = false; this.hooks.box?.(this.boxes.indexOf(b));
           k.item = this.rollItem(k); k.itemT = this.time;
           this.particles.burst(b.pos.x, b.pos.y, b.pos.z, 0xc9a6ff, 18, 6, 0.6);
           if (k.isPlayer) this.events.push({ type: 'pickup', item: k.item });
@@ -388,17 +441,29 @@ export class Race {
     }
   }
 
+  /** Online: another player took box `i`. */
+  boxTaken(i) { const b = this.boxes[i]; if (!b || b.cd > 0) return; b.cd = 3.5; b.mesh.visible = false; this.particles.burst(b.pos.x, b.pos.y, b.pos.z, 0xc9a6ff, 18, 6, 0.6); }
+
   rollItem(k) { return this.items.roll(k.rank - 1, k, this.time); }
 
   useItem(k, behind = false) {
-    if (!k.item || k.spin > 0 || k.fallT > 0 || k.frozen > 0) return false;
-    return this.items.use(this, k, behind);
+    if (k.remote || !k.item || k.spin > 0 || k.fallT > 0 || k.frozen > 0) return false;
+    const id = k.item, ok = this.items.use(this, k, behind);
+    if (ok) this.hooks.item?.(k, id, behind);
+    return ok;
+  }
+
+  /** Online: plays another player's item locally (projectiles fly on every screen; each player takes their own hits). */
+  remoteItem(k, id, behind) {
+    if (!k || !k.remote || !this.items.defs[id]) return;
+    k.item = id; this.items.use(this, k, !!behind); k.item = null;
   }
 
   makeOfuda() { return makeOfuda(); }
 
   /** Applies a hit to a kart: shields absorb it; `freeze` freezes instead of spinning out. Returns false when nothing happened. */
   damage(k, { freeze = 0 } = {}) {
+    if (k.remote) return false;   // its owner sees the same hit and reports it
     if (k.shield && k.shield.n > 0 && k.invuln <= 0 && k.star <= 0) { k.shield.n--; k.invuln = 0.6; this.events.push({ type: 'shieldhit', kart: k }); return false; }
     if (freeze) {
       if (k.invuln > 0 || k.star > 0) return false;
@@ -428,6 +493,7 @@ export class Race {
     }
     // per-kart item effects
     for (const k of this.karts) {
+      if (k.remote) { if (k.slash > 0) for (const o of this.karts) { if (o === k || o.remote || o.finished) continue; if (o.pos.distanceToSquared(k.pos) < 5.5 * 5.5 && !(o._slashed > this.time)) { if (this.damage(o) !== false) o._slashed = this.time + 0.8; } } continue; }
       if (k.chain) { k.chain.t -= dt; if (k.chain.t <= 0) { if (!k.item) { k.item = k.chain.item; if (k.isPlayer) this.events.push({ type: 'pickup', item: k.item }); } k.chain = null; } }
       if (k.shield) { k.shield.t -= dt; if (k.shield.t <= 0 || k.shield.n <= 0) k.shield = null; }
       if (k.frozen > 0) k.frozen -= dt;
