@@ -200,7 +200,7 @@ function screenSettings(back) {
 
 // ------------------------------------------------------------------ race
 let state = 'boot', race = null, raceScene = null, trackData = null, curTrack = null, paused = false, hudCache = {}, mini = null, resultsT = 0;
-const hud = $('#hud'), touchEl = $('#touch');
+const hud = $('#hud'), touchEl = $('#touch'), nitroBtn = $('#touch .nitro-btn');
 
 function disposeRace() {
   if (race) { race.dispose(); race = null; }
@@ -278,8 +278,9 @@ function updateHud() {
   set('#hSpeed', `<b>${Math.round(Math.abs(p.speed) * 3.6)}</b><small>km/h</small>`, 'innerHTML');
   const it = p.item; set('#hItemIcon', it ? `<img src="${items.icon(it)}" alt="">` : '', 'innerHTML');
   $('#hItem').classList.toggle('has', !!it);
-  { const w = `${Math.round(p.nitro)}%`; if (hudCache.nw !== w) { hudCache.nw = w; $('#hNitroFill').style.width = w; } }
-  $('#hNitro').classList.toggle('full', p.nitro >= 99.5); $('#hNitro').classList.toggle('on', p.nitroOn); hud.classList.toggle('burn', !!p.nitroOn);
+  // N2O charge: the fill level of the touch N2O button
+  { const n = (Math.round(p.nitro) / 100).toFixed(2); if (hudCache.nw !== n) { hudCache.nw = n; nitroBtn.style.setProperty('--n', n); } }
+  nitroBtn.classList.toggle('full', p.nitro >= 99.5); nitroBtn.classList.toggle('burn', !!p.nitroOn); hud.classList.toggle('burn', !!p.nitroOn);
   $('#hWrong').hidden = p.wrongWay < 1.2;
   drawMinimap();
 }
