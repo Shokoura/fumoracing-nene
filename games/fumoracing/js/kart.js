@@ -4,8 +4,10 @@ import * as THREE from '../assets/vendor/three.module.min.js';
 
 export const T = {
   vmax: 41,          // top speed on road (m/s, about 145 km/h like the original KartStats)
-  acc: 14,
-  brake: 40,
+  // from the original KartStats (km/h per second -> m/s^2): acceleration 45, brakeForce 50, frictionGrass 40
+  acc: 20,           // 45 km/h/s = 12.5 m/s^2 at launch; scaled up because acceleration here tapers towards top speed
+  brake: 14,
+  grassDrag: 11,
   reverse: 9,
   coast: 3.2,
   offroadMul: 0.62,  // top speed on grass vs road (90 / 145)
@@ -139,7 +141,7 @@ export class Kart {
         else speed = Math.max(speed - T.acc * 0.6 * inp.brake * dt, -T.reverse);
       }
       if (inp.accel <= 0.01 && inp.brake <= 0.01) speed -= Math.sign(speed) * Math.min(Math.abs(speed), T.coast * dt);
-      if (off < 1 && speed > vmax) speed -= (speed - vmax) * Math.min(1, 6 * dt);
+      if (off < 1 && speed > vmax) speed -= Math.min(speed - vmax, T.grassDrag * dt) + (speed - vmax) * Math.min(1, 2 * dt);
       // slope gravity
       this.forward(_fwd);
       speed -= _fwd.y * T.gravity * 0.5 * dt;
