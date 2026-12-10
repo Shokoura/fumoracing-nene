@@ -5,10 +5,12 @@
 <script type="module">
 import * as THREE from '/games/fumoracing/assets/vendor/three.module.min.js';
 import { loadTrack } from '/games/fumoracing/js/track.js';
+import { applyEnv } from '/games/fumoracing/js/env.js';
 const q = new URLSearchParams(location.search);
 const R = new THREE.WebGLRenderer({ antialias: true }); R.setSize(innerWidth, innerHeight); document.body.appendChild(R.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9ec9ff);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(0.4, 1, 0.3); scene.add(sun);
+if (q.get('env')) { scene.clear(); const tj = await (await fetch('/games/fumoracing/assets/tracks.json')).json(); const tt = JSON.parse(JSON.stringify((tj.tracks || tj).find((x) => x.id === q.get('t')))); if (tt.env.sky.image) tt.env.sky.image = '/games/fumoracing/' + tt.env.sky.image; applyEnv(scene, tt); }
 const t = await loadTrack('/games/fumoracing/assets/tracks/' + q.get('t'), { renderer: R });
 scene.add(t.group);
 if (q.get('maxr')) t.group.traverse((o) => { if (o.isMesh && o.geometry.boundingSphere && o.geometry.boundingSphere.radius > +q.get('maxr')) { o.visible = false; console.log('hid', o.geometry.attributes.position.count, o.geometry.boundingSphere.radius|0); } });
@@ -40,5 +42,5 @@ if (mode === 'free') { cam.position.set(...P3('pos')); cam.lookAt(...P3('look'))
 else if (mode === 'top') { const h = Math.max(s.x, s.z) * 0.9; cam.position.set(c.x, h * 1.1, c.z + 0.001); cam.up.set(0, 0, -1); cam.lookAt(c); }
 else if (mode === 'start') { const st = gp.start[0]; const f = new THREE.Vector3(...st.f); cam.position.set(st.p[0] - f.x * 8, st.p[1] + 4, st.p[2] - f.z * 8); cam.lookAt(st.p[0] + f.x * 20, st.p[1], st.p[2] + f.z * 20); }
 else { cam.position.set(c.x + s.x * 0.5, c.y + s.y + 80, c.z + s.z * 0.5); cam.lookAt(c); }
-R.render(scene, cam); window.__done = true;
+R.render(scene, cam); window.__done = true; setInterval(() => R.render(scene, cam), 250);
 </script>

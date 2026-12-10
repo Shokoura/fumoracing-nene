@@ -1,4 +1,5 @@
 // Touhou Fumo Racing - web port for nenecookie. Entry point: menus, loading and the main loop.
+import { applyEnv } from './env.js';
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { loadTrack } from './track.js';
 import { loadModels } from './models.js';
@@ -222,13 +223,11 @@ async function startRace(trackId) {
   buildRace();
 }
 
+
 function buildRace() {
   const t = curTrack;
   raceScene = new THREE.Scene();
-  const sky = new THREE.Color(t.sky); raceScene.background = sky;
-  raceScene.fog = new THREE.FogExp2(new THREE.Color(t.fog[1]), t.fog[0]);
-  raceScene.add(new THREE.HemisphereLight(0xffffff, 0x6a7280, t.light[0] * 1.5));
-  const sun = new THREE.DirectionalLight(0xfff2dd, t.light[1] * 1.5); sun.position.set(0.5, 1, 0.35); raceScene.add(sun);
+  applyEnv(raceScene, t);
   raceScene.add(trackData.group);
   camera.far = t.far; camera.clearViewOffset(); camera.updateProjectionMatrix();
   const others = models.list.map((c) => c.id).filter((id) => id !== save.last.char);
