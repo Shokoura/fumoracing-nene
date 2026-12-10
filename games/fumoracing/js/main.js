@@ -279,7 +279,7 @@ function updateHud() {
   const it = p.item; set('#hItemIcon', it ? `<img src="${items.icon(it)}" alt="">` : '', 'innerHTML');
   $('#hItem').classList.toggle('has', !!it);
   { const w = `${Math.round(p.nitro)}%`; if (hudCache.nw !== w) { hudCache.nw = w; $('#hNitroFill').style.width = w; } }
-  $('#hNitro').classList.toggle('full', p.nitro >= 99.5); $('#hNitro').classList.toggle('on', p.nitroOn);
+  $('#hNitro').classList.toggle('full', p.nitro >= 99.5); $('#hNitro').classList.toggle('on', p.nitroOn); hud.classList.toggle('burn', !!p.nitroOn);
   $('#hWrong').hidden = p.wrongWay < 1.2;
   drawMinimap();
 }

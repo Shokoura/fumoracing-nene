@@ -1,4 +1,6 @@
-@font-face { font-family: "Alphakind"; src: url("../assets/fonts/Alphakind.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Lilita One"; src: url("../assets/fonts/LilitaOne.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Nunito"; src: url("../assets/fonts/Nunito-700.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Nunito"; src: url("../assets/fonts/Nunito-900.woff2") format("woff2"); font-weight: 800 900; font-display: swap; }
 :root {
   --a: var(--accent, #ff7ab8);
   --a2: var(--accent2, #7aa8ff);
@@ -11,7 +13,7 @@
   --sal: env(safe-area-inset-left, 0px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d1a; color: #fff; font-family: "Alphakind", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Pretendard", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d1a; color: #fff; font-family: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Pretendard", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
 canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; }
@@ -95,56 +97,89 @@ button { font: inherit; color: inherit; }
 .results .big { font-size: clamp(28px, 7vw, 46px); font-weight: 900; margin: 0; color: var(--a); }
 
 /* ---------- HUD ---------- */
+/* layout: position/lap top-left, item top-centre, pause+time+minimap top-right,
+   N2O gauge + speed together in one block (bottom-right on desktop, bottom-centre between the thumbs on touch) */
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #hud > * { position: absolute; }
-.hud-tl { top: calc(10px + var(--sat)); left: calc(12px + var(--sal)); display: flex; flex-direction: column; gap: 2px; }
-@media (pointer: coarse) { .hud-tl { left: calc(66px + var(--sal)); } }  /* the launcher's menu button lives in the top-left corner */
-.pos { font-size: clamp(34px, 7vw, 56px); font-weight: 900; line-height: .95; text-shadow: 0 3px 14px rgba(0,0,0,.65), 0 0 2px #000; font-style: italic; }
+.hud-tl { top: calc(8px + var(--sat)); left: calc(12px + var(--sal)); display: flex; flex-direction: column; gap: 0; }
+@media (pointer: coarse) { .hud-tl { left: calc(64px + var(--sal)); } }  /* the launcher's menu button lives in the top-left corner */
+.pos { font-size: clamp(32px, 6.4vw, 54px); line-height: 1; text-shadow: 0 3px 0 rgba(0,0,0,.55); }
 .pos small { font-size: .45em; opacity: .85; margin-left: 2px; }
-.lap { font-weight: 800; letter-spacing: .08em; font-size: clamp(13px, 2.6vw, 18px); text-shadow: 0 2px 10px rgba(0,0,0,.8); }
-.hud-tr { top: calc(10px + var(--sat)); right: calc(12px + var(--sar)); display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-.time { font-size: clamp(18px, 3.6vw, 28px); font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 2px 10px rgba(0,0,0,.8); }
-.best { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px #000; min-height: 14px; }
-#mini { width: clamp(90px, 18vw, 150px); height: auto; aspect-ratio: 1; border-radius: 10px; background: rgba(15,18,34,.6); margin-top: 4px; }
-.item { top: calc(10px + var(--sat)); left: 50%; transform: translateX(-50%); width: clamp(54px, 10vw, 76px); aspect-ratio: 1; border-radius: 14px; background: rgba(15,18,34,.78); border: 3px solid rgba(255,255,255,.35); display: grid; place-items: center; pointer-events: auto; padding: 0; cursor: pointer; }
+.lap { font-size: clamp(13px, 2.4vw, 18px); text-shadow: 0 2px 0 rgba(0,0,0,.7); }
+.hud-tr { top: calc(8px + var(--sat)); right: calc(12px + var(--sar)); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.trow { display: flex; align-items: center; gap: 8px; }
+.time { font-size: clamp(18px, 3.4vw, 28px); font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0,0,0,.7); }
+.best { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 #000; min-height: 14px; }
+#mini { width: clamp(84px, 17vw, 150px); height: auto; aspect-ratio: 1; border-radius: 10px; background: rgba(15,18,34,.6); }
+.pausebtn { display: none; pointer-events: auto; width: 36px; height: 36px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(18,20,40,.6); font-size: 11px; cursor: pointer; padding: 0; flex: none; }
+@media (pointer: coarse) { .pausebtn { display: block; } }
+.item { top: calc(8px + var(--sat)); left: 50%; transform: translateX(-50%); width: clamp(54px, 9vw, 76px); aspect-ratio: 1; border-radius: 14px; background: rgba(15,18,34,.78); border: 3px solid rgba(255,255,255,.35); display: grid; place-items: center; pointer-events: auto; padding: 0; cursor: pointer; }
 .item.has { border-color: #fff; animation: pulse 1s infinite; }
 @keyframes pulse { 50% { transform: translateX(-50%) scale(1.07); } }
-.speed { right: calc(14px + var(--sar)); bottom: calc(14px + var(--sab)); text-align: right; text-shadow: 0 2px 12px rgba(0,0,0,.8); font-style: italic; }
-.speed b { font-size: clamp(30px, 6vw, 52px); font-weight: 900; }
-.speed small { margin-left: 4px; opacity: .8; font-weight: 700; }
-/* N2O (nitro) gauge: fills while drifting, hold the N2O button / X key to burn it */
-.nitro { right: calc(14px + var(--sar)); bottom: calc(66px + var(--sab)); width: clamp(150px, 26vw, 250px); display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: clamp(12px, 2.4vw, 16px); text-shadow: 0 2px 0 rgba(0,0,0,.6); }
-.nitro .bar { flex: 1; height: clamp(12px, 2.4vw, 18px); border-radius: 4px; background: rgba(10,12,26,.7); border: 2px solid #fff; overflow: hidden; }
-.nitro .bar i { display: block; height: 100%; width: 0; background: #39b6ff; }
-.nitro.full .bar i { background: #ffe14a; }
-.nitro.on .bar { border-color: #ffe14a; }
-@media (pointer: coarse) { .nitro { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(52px + var(--sab)); } }
-@media (pointer: coarse) and (orientation: portrait) { .nitro { bottom: calc(168px + var(--sab)); } }
-#touch .tr .nitro-btn { background: rgba(57,182,255,.5); align-self: flex-start; margin-bottom: 30px; }
-@media (pointer: coarse) { .speed { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(8px + var(--sab)); text-align: center; } }
-@media (pointer: coarse) and (orientation: portrait) { .speed { bottom: calc(190px + var(--sab)); } }
-.msg { left: 0; right: 0; top: 30%; text-align: center; font-weight: 900; font-size: clamp(44px, 14vw, 120px); font-style: italic; text-shadow: 0 4px 30px rgba(0,0,0,.7), 0 0 3px #000; pointer-events: none; }
+.item img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; }
+
+.meter { right: calc(16px + var(--sar)); bottom: calc(12px + var(--sab)); display: flex; flex-direction: column; align-items: flex-end; gap: 0; }
+.speed { text-shadow: 0 3px 0 rgba(0,0,0,.6); line-height: 1; }
+.speed b { font-size: clamp(30px, 5.4vw, 50px); font-weight: 400; }
+.speed small { margin-left: 4px; opacity: .85; font-size: clamp(11px, 1.8vw, 15px); }
+@media (pointer: coarse) {
+  .meter { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(10px + var(--sab)); align-items: center; }
+}
+@media (pointer: coarse) and (orientation: portrait) { .meter { bottom: calc(176px + var(--sab)); } }
+
+/* N2O gauge: slanted neon bar (pink -> purple) with a white-hot flare riding the tip.
+   Fills while drifting; hold N2O / X to burn it */
+.nitro { position: relative; width: clamp(190px, 28vw, 300px); height: clamp(30px, 4.6vw, 40px); display: flex; align-items: center; margin-bottom: 6px; padding-left: calc(clamp(30px, 4.6vw, 40px) * .55); }
+.nitro .lbl { position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 2; width: clamp(30px, 4.6vw, 40px); aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #2a0f4a; border: 3px solid #ffd83a; color: #ffe98a; font-size: clamp(9px, 1.4vw, 12px); line-height: 1; white-space: nowrap; letter-spacing: 0; box-shadow: 0 0 10px rgba(255,216,58,.55), 0 2px 0 rgba(0,0,0,.5); }
+.nitro .lbl sub { font-size: .65em; position: relative; top: .3em; }
+.nitro .bar { position: relative; flex: 1; height: 58%; transform: skewX(-24deg); background: rgba(16,8,34,.72); border-right: 3px solid rgba(255,255,255,.25); box-shadow: 0 2px 0 rgba(0,0,0,.45); transition: box-shadow .2s; }
+.nitro .bar i { position: relative; display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff3fc8 0%, #c43cff 55%, #9d4dff 100%); box-shadow: 0 0 10px rgba(220,70,255,.7); transition: width .12s linear; }
+/* moving sheen across the fill */
+.nitro .bar i::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(255,255,255,.22) 22px 28px, transparent 28px 50px); background-size: 50px 100%; animation: nsheen .7s linear infinite; mix-blend-mode: screen; }
+/* the flare at the tip */
+.nitro .bar i::after { content: ""; position: absolute; right: -14px; top: 50%; width: 46px; height: 260%; transform: translateY(-50%) skewX(24deg); background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,.95) 50%, transparent 100%) center / 100% 9% no-repeat, radial-gradient(closest-side, #fff 0 22%, rgba(255,220,255,.9) 36%, rgba(255,120,240,.45) 62%, transparent 100%); filter: blur(.5px); animation: nflare .12s ease-in-out infinite alternate; opacity: 0; }
+.nitro .bar i[style*="width: 0%"]::after { display: none; }
+.nitro.on .bar i::after, .nitro.full .bar i::after { opacity: 1; }
+.nitro .bar i::after { opacity: .75; }
+@keyframes nsheen { to { background-position-x: 50px; } }
+@keyframes nflare { from { transform: translateY(-50%) skewX(24deg) scale(.85, .8); } to { transform: translateY(-50%) skewX(24deg) scale(1.1, 1.08); } }
+.nitro.on .bar { box-shadow: 0 0 18px 4px rgba(230,70,255,.75), 0 2px 0 rgba(0,0,0,.45); }
+.nitro.on .bar i::after { width: 96px; right: -40px; height: 340%; animation-duration: .06s; }
+.nitro.on .bar i::before { animation-duration: .25s; }
+.nitro.full .lbl { animation: nbadge .5s ease-in-out infinite alternate; }
+.nitro.full .bar { animation: nglow .7s ease-in-out infinite alternate; }
+@keyframes nbadge { to { box-shadow: 0 0 18px 4px rgba(255,216,58,.9), 0 2px 0 rgba(0,0,0,.5); } }
+@keyframes nglow { from { box-shadow: 0 0 4px 1px rgba(230,70,255,.5), 0 2px 0 rgba(0,0,0,.45); } to { box-shadow: 0 0 18px 5px rgba(240,100,255,.9), 0 2px 0 rgba(0,0,0,.45); } }
+/* pink speed streaks from the screen edges while N2O burns */
+.rush { inset: 0; opacity: 0; transition: opacity .25s; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg at 50% 58%, transparent 0deg 3.2deg, rgba(255,150,250,.32) 3.2deg 3.5deg, transparent 3.5deg 7.1deg, rgba(190,110,255,.26) 7.1deg 7.3deg);
+  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 58%, transparent 45%, #000 100%); mask-image: radial-gradient(ellipse 70% 62% at 50% 58%, transparent 45%, #000 100%); }
+#hud.burn .rush { opacity: 1; animation: rush .09s steps(2) infinite; }
+@keyframes rush { 50% { transform: rotate(1.4deg) scale(1.03); } }
+
+.msg { left: 0; right: 0; top: 30%; text-align: center; font-size: clamp(44px, 14vw, 120px); text-shadow: 0 5px 0 rgba(0,0,0,.5); pointer-events: none; }
 .msg.pop { animation: pop .8s ease-out both; }
 .msg.small { font-size: clamp(26px, 6vw, 54px); top: 24%; }
 @keyframes pop { 0% { transform: scale(2.2); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
-.wrong { top: 38%; left: 0; right: 0; text-align: center; font-weight: 900; font-size: clamp(24px, 6vw, 48px); color: #ff5470; text-shadow: 0 2px 14px #000; animation: blink .5s infinite alternate; }
+.wrong { top: 40%; left: 0; right: 0; text-align: center; font-size: clamp(24px, 6vw, 48px); color: #ff5470; text-shadow: 0 3px 0 #000; animation: blink .5s infinite alternate; }
 @keyframes blink { to { opacity: .35; } }
-.pausebtn { top: calc(10px + var(--sat)); right: calc(170px + var(--sar)); display: none; pointer-events: auto; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--rim); background: rgba(18,20,40,.5); font-size: 12px; cursor: pointer; padding: 0; }
-@media (pointer: coarse) { .pausebtn { display: block; right: calc(clamp(110px, 24vw, 170px) + var(--sar)); } }
 
 /* ---------- touch controls ---------- */
+/* steering bottom-left; a 2x2 pad bottom-right: N2O | DRIFT over BRAKE | GAS (gas under the resting thumb) */
 #touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-#touch .tl, #touch .tr { position: absolute; bottom: calc(20px + var(--sab)); display: flex; gap: 14px; align-items: flex-end; pointer-events: none; }
-#touch .tl { left: calc(18px + var(--sal)); }
-#touch .tr { right: calc(18px + var(--sar)); }
-#touch button { pointer-events: auto; touch-action: none; border-radius: 50%; border: 3px solid rgba(255,255,255,.55); background: rgba(18,20,40,.5); color: #fff; font-weight: 900; display: grid; place-items: center;  transition: transform .06s, background .1s; padding: 0; }
+#touch .tl, #touch .tr { position: absolute; bottom: calc(16px + var(--sab)); pointer-events: none; }
+#touch .tl { left: calc(16px + var(--sal)); display: flex; gap: 12px; align-items: flex-end; }
+#touch .tr { right: calc(16px + var(--sar)); display: grid; grid-template-columns: repeat(2, auto); grid-template-areas: "n d" "b g"; gap: 10px; justify-items: center; align-items: center; }
+#touch button { pointer-events: auto; touch-action: none; border-radius: 50%; border: 3px solid rgba(255,255,255,.55); background: rgba(18,20,40,.5); color: #fff; display: grid; place-items: center; transition: transform .06s, background .1s; padding: 0; }
 #touch button i { font-style: normal; pointer-events: none; letter-spacing: .04em; }
 #touch button.on { background: rgba(255,255,255,.34); transform: scale(.94); border-color: #fff; }
-#touch .tl button { width: clamp(78px, 17vw, 112px); height: clamp(78px, 17vw, 112px); font-size: clamp(30px, 6vw, 44px); border-radius: 28px; }
-#touch .tr button { width: clamp(64px, 13vw, 92px); height: clamp(64px, 13vw, 92px); font-size: clamp(12px, 2.4vw, 15px); }
-#touch .tr .gas { width: clamp(84px, 17vw, 118px); height: clamp(84px, 17vw, 118px); background: rgba(70,200,120,.35); font-size: clamp(14px, 3vw, 20px); }
-#touch .tr .brake { background: rgba(230,70,90,.32); }
-#touch .tr .drift { background: rgba(120,140,255,.38); align-self: flex-start; margin-bottom: 30px; }
+#touch .tl button { width: clamp(76px, 16vw, 112px); height: clamp(76px, 16vw, 112px); font-size: clamp(28px, 5.5vw, 42px); border-radius: 26px; }
+#touch .tr button { width: clamp(62px, 11.5vw, 86px); height: clamp(62px, 11.5vw, 86px); font-size: clamp(12px, 2.2vw, 16px); }
+#touch .tr .nitro-btn { grid-area: n; background: rgba(143,44,255,.5); border-color: #d9a8ff; }
+#touch .tr .drift { grid-area: d; background: rgba(90,120,255,.42); }
+#touch .tr .brake { grid-area: b; background: rgba(230,70,90,.38); }
+#touch .tr .gas { grid-area: g; background: rgba(60,190,110,.42); }
+#touch.auto .tr { grid-template-areas: "n d" ". b"; }
 #stickzone { position: absolute; left: 0; top: 30%; width: 55%; bottom: 0; pointer-events: auto; touch-action: none; }
 #stickbase { position: absolute; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); display: none; }
 #stickbase.on { display: block; }
@@ -152,6 +187,12 @@ button { font: inherit; color: inherit; }
 #touch.stick .tl { display: none; }
 #touch.stick #stickzone { display: block; }
 #touch.auto #tGas { display: none; }
+/* short landscape phones: keep the pad clear of the minimap */
+@media (pointer: coarse) and (orientation: landscape) {
+  #mini { width: min(17vw, 26vh); }
+  #touch .tr button { width: min(11.5vw, 20vh, 86px); height: min(11.5vw, 20vh, 86px); min-width: 58px; min-height: 58px; }
+  #touch .tl button { width: min(16vw, 26vh, 112px); height: min(16vw, 26vh, 112px); min-width: 70px; min-height: 70px; }
+}
 
 #rotate { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5,6,16,.82); z-index: 20; text-align: center; font-weight: 800; font-size: 20px; pointer-events: none; }
 
@@ -177,4 +218,5 @@ button { font: inherit; color: inherit; }
   .results td { padding: 3px 8px; font-size: 12.5px; } .results table { margin: 4px 0 6px; } .results .big { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; } }
-.item img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; }
+/* display font: titles, buttons and the HUD */
+h1, h2, h3, .logo, .btn, .seg button, .name, .pos, .lap, .time, .best, .speed, .msg, .wrong, .nitro, #touch button, .results .big, .results td.r, .results td.t, .code, .tcard .meta, .chip span { font-family: "Lilita One", "Nunito", system-ui, sans-serif; font-weight: 400; letter-spacing: .02em; }

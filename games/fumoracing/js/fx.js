@@ -98,7 +98,9 @@ export function makeOfuda() {
 }
 export function makeFlame() {
   _flame ||= { g: new THREE.ConeGeometry(0.28, 1.5, 8, 1, true), m: new THREE.MeshBasicMaterial({ color: 0xffa23c, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }) };
-  const m = new THREE.Mesh(_flame.g, _flame.m); m.rotation.x = -Math.PI / 2; m.visible = false; return m;
+  _flame.n ||= _flame.m.clone(); _flame.n.color.setHex(0xb450ff);  // N2O burns purple
+  const m = new THREE.Mesh(_flame.g, _flame.m); m.rotation.x = -Math.PI / 2; m.visible = false;
+  m.userData.mats = _flame; return m;
 }
 export function makeRing() {
   const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));

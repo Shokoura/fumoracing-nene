@@ -473,6 +473,7 @@ export class Race {
       // flames
       const on = k.boost > 0 || k.star > 0 || k.nitroOn;
       v.flame.visible = v.flame2.visible = on;
+      if (on) { const fm = v.flame.userData.mats, nit = k.nitroOn && !(k.boost > 0) && !(k.star > 0); v.flame.material = v.flame2.material = nit ? fm.n : fm.m; }
       if (on) { const s = 0.8 + Math.random() * 0.5; v.flame.scale.set(s, s, 0.8 + Math.random() * 0.9); v.flame2.scale.copy(v.flame.scale).multiplyScalar(0.6); }
       // shadow
       const sh = v.shadow;

@@ -12,14 +12,20 @@
 
 <!-- race HUD -->
 <div id="hud" hidden>
+  <div class="rush"></div>
   <div class="hud-tl"><div id="hPos" class="pos">8<small>/8</small></div><div id="hLap" class="lap">LAP 1/3</div></div>
-  <div class="hud-tr"><div id="hTime" class="time">0:00.00</div><div id="hBest" class="best"></div><canvas id="mini" width="220" height="220"></canvas></div>
   <button id="hItem" class="item" aria-label="Use item" data-t="item"><span id="hItemIcon"></span></button>
-  <div id="hSpeed" class="speed"><b>0</b><small>km/h</small></div>
-  <div id="hNitro" class="nitro"><span>N2O</span><div class="bar"><i id="hNitroFill"></i></div></div>
+  <div class="hud-tr">
+    <div class="trow"><button id="hPause" class="pausebtn" aria-label="Pause">❚❚</button><div id="hTime" class="time">0:00.00</div></div>
+    <div id="hBest" class="best"></div>
+    <canvas id="mini" width="220" height="220"></canvas>
+  </div>
+  <div id="hMeter" class="meter">
+    <div id="hNitro" class="nitro"><span class="lbl">N<sub>2</sub>O</span><div class="bar"><i id="hNitroFill"></i></div></div>
+    <div id="hSpeed" class="speed"><b>0</b><small>km/h</small></div>
+  </div>
   <div id="hMsg" class="msg"></div>
   <div id="hWrong" class="wrong" hidden>WRONG WAY</div>
-  <button id="hPause" class="pausebtn" aria-label="Pause">❚❚</button>
 </div>
 
 <!-- on-screen controls (touch devices) -->
