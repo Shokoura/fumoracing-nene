@@ -1,0 +1,240 @@
+// Arcade kart physics. Units are metres and seconds. The kart state is (speed along heading, lateral slip) on the
+// ground plane, which makes handling predictable on slopes while still allowing drifts.
+import * as THREE from '../assets/vendor/three.module.min.js';
+
+export const T = {
+  vmax: 41,          // top speed on road (m/s, about 145 km/h like the original KartStats)
+  acc: 14,
+  brake: 40,
+  reverse: 9,
+  coast: 3.2,
+  offroadMul: 0.62,  // top speed on grass vs road (90 / 145)
+  gravity: 34,
+  radius: 0.8,
+  bodyLift: 0.55,    // collision sphere centre above the feet
+  boostMul: 1.32,
+  driftLevels: [0.85, 1.8, 2.9],
+  driftBoost: [0.55, 1.05, 1.6],
+};
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3(), _tmp = new THREE.Vector3();
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+
+export class Kart {
+  constructor(id, opts = {}) {
+    this.id = id;
+    this.charId = opts.charId || 'reimu';
+    this.name = opts.name || id;
+    this.isPlayer = !!opts.isPlayer;
+    this.speedScale = opts.speedScale ?? 1;
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.normal = new THREE.Vector3(0, 1, 0);
+    this.yaw = 0;
+    this.speed = 0; this.lat = 0;
+    this.grounded = false;
+    this.surface = 0;
+    this.drift = { on: false, dir: 0, t: 0, level: 0, armed: false };
+    this.boost = 0; this.boostMul = 1;
+    this.star = 0; this.spin = 0; this.spinTotal = 1; this.spinAngle = 0;
+    this.invuln = 0;
+    this.hold = 0;             // frozen at spawn / after respawn
+    this.fallT = 0;            // >0 while "falling out of the world" before respawning
+    this.item = null; this.itemT = 0;
+    this.lap = 0; this.cpNext = 0; this.finished = false; this.finishTime = 0; this.lapStart = 0; this.lapTimes = []; this.best = Infinity;
+    this.wp = 0; this.progress = 0; this.rank = 1; this.wrongWay = 0;
+    this.lastCp = -1; this.respawnPoint = new THREE.Vector3(); this.respawnYaw = 0;
+    this.bump = 0; this.events = [];
+    this.steerVis = 0; this.roll = 0; this.hop = 0;
+    this.lastPos = new THREE.Vector3();
+  }
+
+  place(p, yaw) {
+    this.pos.copy(p); this.lastPos.copy(p); this.vel.set(0, 0, 0); this.yaw = yaw; this.speed = 0; this.lat = 0; this.grounded = false;
+    this.up.set(0, 1, 0); this.normal.set(0, 1, 0);
+    this.drift.on = false; this.drift.t = 0; this.drift.level = 0; this.boost = 0; this.spin = 0; this.star = 0; this.fallT = 0; this.hop = 0;
+    this.respawnPoint.copy(p); this.respawnYaw = yaw;
+  }
+
+  respawn() {
+    this.place(this.respawnPoint, this.respawnYaw);
+    this.invuln = 2.2; this.hold = 0.8;
+    this.events.push('respawn');
+  }
+
+  forward(out = _fwd) {
+    out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    out.addScaledVector(this.normal, -out.dot(this.normal));
+    return out.normalize();
+  }
+
+  get maxSpeed() { return T.vmax * this.speedScale; }
+
+  giveBoost(t, mul = T.boostMul) { this.boost = Math.max(this.boost, t); this.boostMul = mul; this.events.push('boost'); }
+  hit(kind = 'spin') {
+    if (this.invuln > 0 || this.star > 0 || this.finished && false) return false;
+    this.spin = 1.3; this.spinTotal = 1.3; this.invuln = 2.2;
+    this.drift.on = false; this.drift.t = 0; this.boost = 0;
+    this.speed *= 0.3; this.lat = 0;
+    this.events.push('hit');
+    return true;
+  }
+
+  update(dt, inp, world) {
+    this.events.length = 0;
+    this.lastPos.copy(this.pos);
+    if (this.invuln > 0) this.invuln -= dt;
+    if (this.star > 0) this.star -= dt;
+    if (this.boost > 0) { this.boost -= dt; if (this.boost <= 0) this.boostMul = 1; }
+    if (this.hold > 0) { this.hold -= dt; this.vel.set(0, 0, 0); this.speed = 0; this.lat = 0; this.updateGround(world, dt, true); return; }
+    if (this.fallT > 0) { this.fallT -= dt; this.vel.y -= T.gravity * dt; this.pos.addScaledVector(this.vel, dt); if (this.fallT <= 0) this.respawn(); return; }
+
+    const spinning = this.spin > 0;
+    if (spinning) {
+      this.spin -= dt;
+      this.spinAngle = (this.spin > 0 ? (1 - this.spin / this.spinTotal) : 1) * Math.PI * 4;
+      inp = { steer: 0, accel: 0, brake: 0, drift: false };
+    } else this.spinAngle = 0;
+
+    // ---------- ground contact ----------
+    const probeDown = this.grounded ? 0.55 + Math.abs(this.speed) * dt * 0.9 : Math.max(0, -this.vel.y * dt) + 0.04;
+    const g = world.ground(this.pos.x, this.pos.y, this.pos.z, 0.6, probeDown);
+    const wasGrounded = this.grounded;
+    if (g.found && (this.grounded || this.vel.y <= 0.5 || g.y > this.pos.y - 0.02)) {
+      this.grounded = true; this.surface = g.tag;
+      this.normal.set(g.nx, g.ny, g.nz);
+      this.pos.y = g.y;
+      if (!wasGrounded) {      // landing
+        const hs = Math.hypot(this.vel.x, this.vel.z);
+        this.forward(_fwd); _right.crossVectors(_fwd, UP).normalize();
+        this.speed = this.vel.x * _fwd.x + this.vel.z * _fwd.z;
+        this.lat = this.vel.x * _right.x + this.vel.z * _right.z;
+        if (this.vel.y < -9) { this.events.push('land'); this.speed *= 0.97; }
+        this.vel.y = 0;
+        this.hop = 0;
+      }
+    } else {
+      if (this.grounded) { // leaving the ground: keep the slope velocity
+        this.forward(_fwd); _right.crossVectors(_fwd, UP).normalize();
+        this.vel.copy(_fwd).multiplyScalar(this.speed).addScaledVector(_right, this.lat);
+      }
+      this.grounded = false; this.surface = 0;
+    }
+
+    // ---------- driving ----------
+    const off = (this.surface & 1) ? T.offroadMul : 1;
+    let vmax = this.maxSpeed * off * (this.boost > 0 ? this.boostMul : 1) * (this.star > 0 ? 1.12 : 1);
+    if (this.grounded) {
+      let speed = this.speed;
+      if (inp.accel > 0.01) {
+        if (speed < vmax) {
+          const k = 1 - Math.max(0, speed) / vmax;
+          speed += T.acc * (0.3 + 0.7 * k) * inp.accel * dt * (this.boost > 0 ? 2.4 : 1) * (off < 1 ? 0.8 : 1);
+        } else speed -= (speed - vmax) * Math.min(1, 2.2 * dt);
+      } else if (speed > vmax) speed -= (speed - vmax) * Math.min(1, 2.2 * dt);
+      if (inp.brake > 0.01) {
+        if (speed > 0.6) speed -= T.brake * inp.brake * dt;
+        else speed = Math.max(speed - T.acc * 0.6 * inp.brake * dt, -T.reverse);
+      }
+      if (inp.accel <= 0.01 && inp.brake <= 0.01) speed -= Math.sign(speed) * Math.min(Math.abs(speed), T.coast * dt);
+      if (off < 1 && speed > vmax) speed -= (speed - vmax) * Math.min(1, 6 * dt);
+      // slope gravity
+      this.forward(_fwd);
+      speed -= _fwd.y * T.gravity * 0.5 * dt;
+      // drift hop/arming
+      const d = this.drift;
+      if (inp.drift && !d.on && !spinning && speed > 10) {
+        if (!d.armed) { this.hop = 1; d.armed = true; this.vel.y = 0; }
+        if (Math.abs(inp.steer) > 0.25) { d.on = true; d.dir = -Math.sign(inp.steer); d.t = 0; d.level = 0; }
+      }
+      if (!inp.drift) {
+        if (d.on) { // release
+          if (d.level > 0) { this.giveBoost(T.driftBoost[d.level - 1], 1.28); speed = Math.max(speed, Math.min(vmax * 1.1, speed + 4)); }
+          d.on = false; d.t = 0; d.level = 0;
+        }
+        d.armed = false;
+      }
+      if (d.on) {
+        if (speed < 8 || spinning) { d.on = false; d.t = 0; d.level = 0; }
+        else {
+          d.t += dt * (0.8 + 0.4 * clamp(-inp.steer * d.dir * 0.5 + 0.5, 0, 1));
+          const lv = d.t > T.driftLevels[2] ? 3 : d.t > T.driftLevels[1] ? 2 : d.t > T.driftLevels[0] ? 1 : 0;
+          if (lv !== d.level) { d.level = lv; if (lv > 0) this.events.push('driftlevel'); }
+        }
+      }
+      // steering
+      const sy = -inp.steer;                          // + = turn left (yaw increases)
+      const sf = clamp(Math.abs(speed) / 5, 0, 1);
+      let yawRate;
+      if (d.on) {
+        const rel = sy * d.dir;                      // +1 steering into the drift
+        yawRate = d.dir * (1.2 + 0.55 * rel);
+      } else {
+        const r = 2.15 - 1.0 * clamp(Math.abs(speed) / T.vmax, 0, 1);
+        yawRate = sy * r * sf * (speed < -0.5 ? -1 : 1) * (off < 1 ? 0.92 : 1);
+      }
+      if (spinning) yawRate = 0;
+      this.yaw += yawRate * dt;
+      this.steerVis += (inp.steer - this.steerVis) * Math.min(1, 12 * dt);
+      // lateral slip
+      let latTarget = 0, k = 11;
+      if (d.on) { latTarget = d.dir * speed * (0.36 + 0.1 * (-inp.steer * d.dir * 0.5 + 0.5)); k = 4; }
+      this.lat += (latTarget - this.lat) * (1 - Math.exp(-k * dt));
+      this.speed = speed;
+      // world velocity (tangent to the ground)
+      this.forward(_fwd); _right.crossVectors(_fwd, UP); _right.addScaledVector(this.normal, -_right.dot(this.normal)).normalize();
+      this.vel.copy(_fwd).multiplyScalar(this.speed).addScaledVector(_right, this.lat);
+      this.hop = Math.max(0, this.hop - dt * 5);
+    } else {
+      // airborne
+      this.vel.y -= T.gravity * dt;
+      if (this.vel.y < -60) this.vel.y = -60;
+      this.yaw += -inp.steer * 0.7 * dt;
+      this.drift.armed = !!inp.drift;
+      this.normal.lerp(UP, Math.min(1, 3 * dt)).normalize();
+    }
+
+    // ---------- move ----------
+    this.pos.addScaledVector(this.vel, dt);
+
+    // ---------- walls ----------
+    _c.copy(this.pos); _c.y += T.bodyLift;
+    if (world.wall(_c, T.radius, _n, this.pos.y + 0.6)) {
+      this.pos.x = _c.x; this.pos.z = _c.z; this.pos.y = Math.max(this.pos.y, _c.y - T.bodyLift);
+      const vn = this.vel.x * _n.x + this.vel.z * _n.z;      // <0 when driving into the wall
+      if (vn < 0) {
+        const hs = Math.hypot(this.vel.x, this.vel.z) || 1;
+        const head = clamp(-vn / hs, 0, 1);
+        this.vel.x -= _n.x * vn * 1.25; this.vel.z -= _n.z * vn * 1.25;
+        if (this.grounded) {
+          this.forward(_fwd); _right.crossVectors(_fwd, UP).normalize();
+          this.speed = (this.vel.x * _fwd.x + this.vel.z * _fwd.z) * (1 - 0.45 * head);
+          this.lat = (this.vel.x * _right.x + this.vel.z * _right.z);
+          // glance off: nudge heading along the wall
+          const cross = _fwd.x * _n.z - _fwd.z * _n.x;
+          this.yaw += clamp(cross, -1, 1) * head * 0.35;
+        } else { this.vel.multiplyScalar(0.8); }
+        if (-vn > 6) { this.bump = 1; this.events.push('bump'); }
+        if (this.drift.on && head > 0.3) { this.drift.on = false; this.drift.t = 0; this.drift.level = 0; }
+      }
+    }
+
+    // ---------- ground follow after moving ----------
+    if (this.grounded) {
+      const g2 = world.ground(this.pos.x, this.pos.y + 0.2, this.pos.z, 0.55, 0.9 + Math.abs(this.speed) * dt * 0.9);
+      if (g2.found) { this.pos.y = g2.y; this.normal.set(g2.nx, g2.ny, g2.nz); this.surface = g2.tag; }
+      else { this.grounded = false; this.forward(_fwd); }
+    }
+    // visual up vector
+    this.up.lerp(this.grounded ? this.normal : UP, Math.min(1, (this.grounded ? 12 : 2.5) * dt)).normalize();
+    if (this.bump > 0) this.bump = Math.max(0, this.bump - dt * 4);
+  }
+
+  updateGround(world, dt, snap) {
+    const g = world.ground(this.pos.x, this.pos.y + 1, this.pos.z, 0.5, 4);
+    if (g.found) { this.pos.y = g.y; this.normal.set(g.nx, g.ny, g.nz); this.grounded = true; this.surface = g.tag; }
+    this.up.lerp(this.normal, Math.min(1, 10 * dt)).normalize();
+  }
+}

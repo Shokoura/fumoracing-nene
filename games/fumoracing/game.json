@@ -1,0 +1,9 @@
+{
+  "name": "Touhou Fumo Racing",
+  "description": "Arcade kart racing with fumo plushies. 4 circuits, 15 racers, drift mini-turbos, items and rivals. Keyboard, gamepad or touch.",
+  "descriptionKo": "후모 인형들의 아케이드 카트 레이싱. 4개의 서킷과 15명의 레이서, 드리프트 부스트와 아이템. 키보드, 게임패드, 터치 지원.",
+  "accent": "#ff8fd0",
+  "order": 40,
+  "saves": true,
+  "cache": true
+}

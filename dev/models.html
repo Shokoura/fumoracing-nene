@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>models</title>
+<style>html,body{margin:0;background:#334}canvas{display:block}</style>
+<script type="module">
+import * as THREE from '/games/fumoracing/assets/vendor/three.module.min.js';
+import { loadModels } from '/games/fumoracing/js/models.js';
+const R = new THREE.WebGLRenderer({ antialias: true }); R.setSize(innerWidth, innerHeight); document.body.appendChild(R.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x889bb8);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 1.5); d.position.set(2, 3, 4); scene.add(d);
+const M = await loadModels('/games/fumoracing/assets/karts', { renderer: R });
+const q = new URLSearchParams(location.search);
+M.list.forEach((c, i) => { const o = M.build(c.id); o.position.set((i % 5) * 2.2 - 4.4, 0, -Math.floor(i / 5) * 3); o.rotation.y = Number(q.get('ry') || 0.5); scene.add(o); });
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100); cam.position.set(0, 4, 9); cam.lookAt(0, 0.4, -3);
+R.render(scene, cam); window.__done = true;
+</script>
