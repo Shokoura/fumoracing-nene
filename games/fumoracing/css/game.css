@@ -15,8 +15,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; touch-
 
 /* touch controls, drawn like the game's key prompts */
 #touch { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
-#touch button { pointer-events: auto; touch-action: none; border: 0; padding: 0; margin: 0; background: none; color: #d8d8d8; font-family: Alphakind, sans-serif; opacity: .78; }
-#touch button.on { opacity: 1; transform: scale(.94); }
+#touch button { pointer-events: auto; touch-action: none; border: 0; padding: 0; margin: 0; background: none; color: #d8d8d8; font-family: Alphakind, sans-serif; opacity: .5; }
+#touch button.on { opacity: .9; transform: scale(.94); }
 #touch .pad { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: flex-end; }
 #touch .pad.l { left: calc(18px + env(safe-area-inset-left)); }
 #touch .pad.r { right: calc(18px + env(safe-area-inset-right)); display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 10px; }

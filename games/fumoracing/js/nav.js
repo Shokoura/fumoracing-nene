@@ -117,11 +117,20 @@ export class Page {
 
 /** makes the prompt texts tappable (Z Select / X Go Back ...): they press, and hold while touched, the action
  *  they show (holding Go Back is how the original leaves a screen that asks for a hold) */
+// prompt bars without a TIPromptUI (selection screens, pause): a localized text with the button icons as children
+const PROMPT_KEYS = { PROMPT_SELECT: 'ok', PROMPT_GOBACK: 'cancel', PROMPT_EXIT: 'cancel', PROMPT_PROFILE: 'use', PAUSE_RESUME: 'cancel' };
+function promptAction(n) {
+  const tp = n.script('TIPromptUI');
+  if (tp) return { Ok: 'ok', Cancel: 'cancel', Use: 'use' }[(tp._action || '').split('/').pop()];
+  if (PROMPT_KEYS[n.d.tr] && n.kids.some((k) => /^icon/.test(k.name))) return PROMPT_KEYS[n.d.tr];
+  return null;
+}
 export function tapPrompts(node, input) {
-  for (const p of node.all((n) => !!n.script('TIPromptUI'))) {
-    const act = (p.script('TIPromptUI')._action || '').split('/').pop();
-    const a = { Ok: 'ok', Cancel: 'cancel', Use: 'use' }[act]; if (!a) continue;
-    p.el.style.pointerEvents = 'auto'; p.el.style.cursor = 'pointer'; p.el.style.touchAction = 'none';
+  for (const p of node.all((n) => !!promptAction(n))) {
+    const a = promptAction(p);
+    // the whole prompt is the touch target: its box, the icons and the text, which often overflows the box
+    for (const e of [p.el, ...p.el.querySelectorAll('*')]) e.style.pointerEvents = 'auto';
+    p.el.style.cursor = 'pointer'; p.el.style.touchAction = 'none';
     const up = () => input.hold(a, false);
     p.el.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); input.press(a); input.hold(a, true); });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) p.el.addEventListener(ev, up);
