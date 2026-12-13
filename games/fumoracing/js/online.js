@@ -107,18 +107,18 @@ function nice(msg) {
 // ------------------------------------------------------------------ kart state
 const r2 = (x) => Math.round(x * 100) / 100;
 const r3 = (x) => Math.round(x * 1000) / 1000;
-const F = { drift: 1, boost: 2, star: 4, nitro: 8, frozen: 16, frog: 32, shield: 64, slash: 128, finished: 256, grounded: 512, fall: 1024, invuln: 2048, spin: 4096, offroad: 8192 };
+const F = { drift: 1, boost: 2, star: 4, unused: 8, frozen: 16, frog: 32, shield: 64, slash: 128, finished: 256, grounded: 512, fall: 1024, invuln: 2048, spin: 4096, offroad: 8192 };
 export const STATE_LEN = 23;
 
 /** One kart as a flat array of numbers (index first). */
 export function packKart(k) {
-  const f = (k.drift.on ? F.drift : 0) | (k.boost > 0 ? F.boost : 0) | (k.star > 0 ? F.star : 0) | (k.nitroOn ? F.nitro : 0) |
+  const f = (k.drift.on ? F.drift : 0) | (k.boost > 0 ? F.boost : 0) | (k.star > 0 ? F.star : 0) | 
     (k.frozen > 0 ? F.frozen : 0) | (k.frogT > 0 ? F.frog : 0) | (k.shield ? F.shield : 0) | (k.slash > 0 ? F.slash : 0) |
     (k.finished ? F.finished : 0) | (k.grounded ? F.grounded : 0) | (k.fallT > 0 ? F.fall : 0) | (k.invuln > 0 ? F.invuln : 0) |
     (k.spin > 0 ? F.spin : 0) | (k.surface & 1 ? F.offroad : 0);
   return [k.idx, r2(k.pos.x), r2(k.pos.y), r2(k.pos.z), r3(k.yaw), r2(k.speed), r2(k.vel.x), r2(k.vel.y), r2(k.vel.z),
     r3(k.up.x), r3(k.up.y), r3(k.up.z), f, k.drift.dir | 0, k.drift.level | 0, r2(k.spinAngle), r2(k.steerVis), r2(k.hop),
-    k.shield ? k.shield.n | 0 : 0, r3(k.progress), k.lap | 0, r3(k.finishTime || 0), r2(k.nitro)];
+    k.shield ? k.shield.n | 0 : 0, r3(k.progress), k.lap | 0, r3(k.finishTime || 0), 0];
 }
 
 /** Applies a packed state to a remote kart (validated: the data comes from another player). */
@@ -130,13 +130,13 @@ export function applyKart(k, a, now) {
   k.speed = a[5];
   const ul = Math.hypot(a[9], a[10], a[11]) || 1; k.up.set(a[9] / ul, a[10] / ul, a[11] / ul); k.normal.copy(k.up);
   k.drift.on = !!(f & F.drift); k.drift.dir = Math.sign(a[13]); k.drift.level = Math.max(0, Math.min(3, a[14] | 0));
-  k.boost = f & F.boost ? 0.2 : 0; k.star = f & F.star ? 0.2 : 0; k.nitroOn = !!(f & F.nitro);
+  k.boost = f & F.boost ? 0.2 : 0; k.star = f & F.star ? 0.2 : 0;
   k.frozen = f & F.frozen ? 0.2 : 0; k.frogT = f & F.frog ? 0.2 : 0; k.slash = f & F.slash ? 0.2 : 0;
   k.shield = f & F.shield ? { n: Math.max(0, Math.min(4, a[18] | 0)), t: 1 } : null;
   k.grounded = !!(f & F.grounded); k.fallT = f & F.fall ? 0.5 : 0; k.invuln = f & F.invuln ? 0.2 : 0; k.spin = f & F.spin ? 0.2 : 0;
   k.surface = f & F.offroad ? 1 : 0;
   k.spinAngle = a[15]; k.steerVis = Math.max(-1.5, Math.min(1.5, a[16])); k.hop = Math.max(0, Math.min(1, a[17]));
-  k.progress = a[19]; k.lap = Math.max(0, a[20] | 0); k.nitro = Math.max(0, Math.min(100, a[22]));
+  k.progress = a[19]; k.lap = Math.max(0, a[20] | 0);
   k.netFinished = !!(f & F.finished); k.netFinishTime = Math.max(0, a[21]);
   return true;
 }

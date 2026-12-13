@@ -3,13 +3,17 @@ import * as THREE from '../assets/vendor/three.module.min.js';
 import { Kart, T } from './kart.js';
 import { World } from './world.js';
 import { Particles, makeShadow, makeOfuda, makeFlame, makeRing, makeTag } from './fx.js';
+import { Fumos } from './fumos.js';
 
 const TAU = Math.PI * 2;
 const wrapPI = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; if (a < -Math.PI) a += TAU; return a; };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const UP = new THREE.Vector3(0, 1, 0);
+const _c = new THREE.Color();
 
 export const DIFFICULTY = { easy: { skill: 0.84, rubber: 0.05 }, normal: { skill: 0.92, rubber: 0.07 }, hard: { skill: 1.0, rubber: 0.09 } };
+export const ITEM_GIVE_TIME = 2.0;   // PlayerItems._timeItemGive: the roulette runs this long before the item can be used
+const COUNT_DELAY = 0.6;            // grid shown before the first number of the countdown
 
 /** The AI racing line (waypoints), also used for ranking karts. */
 class Path {
@@ -77,28 +81,35 @@ class Box3Cp {
 
 export class Race {
   /**
-   * @param {object} o { track, models, scene, trackInfo, playerChar, difficulty, laps, aiCount, chars:[ids] }
+   * @param {object} o { track, items, scene, racers:[{char, skin, vehicle, name, isPlayer, visual, colors, stats}], laps,
+   *                     countdown (seconds: GameMode.GetCountdown, 5 or 3 in Time Trials), custom (Custom Race options),
+   *                     difficulty; online: roster, me, isHost, hooks }
    */
   constructor(o) {
-    this.o = o; this.items = o.items; this.scene = o.scene; this.models = o.models;
+    this.o = o; this.items = o.items; this.scene = o.scene;
     const gp = o.track.gameplay;
     this.world = new World(o.track.collision);
     this.path = new Path(gp.waypoints);
     this.cps = gp.checkpoints.map((c) => new Box3Cp(c));
     this.water = gp.water; this.falls = gp.falls;
     this.fallBoxes = (gp.falls_obb || []).map((c) => new Box3Cp(c)); this.waterBoxes = (gp.water_obb || []).map((c) => new Box3Cp(c));
-    this.laps = o.laps || 3; this.diff = DIFFICULTY[o.difficulty] || DIFFICULTY.normal;
-    this.time = 0; this.state = 'countdown'; this.countdown = 4.2; this.lastCount = 4; this.events = [];
+    this.laps = o.laps || 5; this.diff = DIFFICULTY[o.difficulty] || DIFFICULTY.normal;
+    this.custom = o.custom || null;
+    this.time = 0; this.state = o.wait ? 'waiting' : 'countdown'; this.countN = o.countdown ?? 5; this.cdT = 0; this.cdShown = -1; this.events = [];
+    this.raceTime = 0;
     this.karts = []; this.visuals = new Map(); this.projectiles = []; this.fx = [];
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.particles = new Particles(520); this.root.add(this.particles.points);
     this.finishOrder = []; this.endTimer = 0; this.over = false;
     this._pr = { idx: 0, t: 0, dist: 0 }; this._v = new THREE.Vector3(); this._v2 = new THREE.Vector3(); this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion();
 
-    // item boxes
-    this.boxes = gp.boxes.map((p) => { const mesh = this.items.makeBox(); mesh.position.set(p[0], p[1] + 0.9, p[2]); this.root.add(mesh); return { pos: new THREE.Vector3(p[0], p[1] + 0.9, p[2]), mesh, cd: 0 }; });
+    // item boxes (Custom Race: item type None removes them, item box respawn Instant brings them back at once)
+    const noItems = this.custom && this.custom.items === 'none';
+    this.boxRespawn = this.custom && this.custom.respawn === 'instant' ? 0.25 : 3.5;
+    this.boxes = noItems ? [] : gp.boxes.map((p) => { const mesh = this.items.makeBox(); mesh.position.set(p[0], p[1] + 0.9, p[2]); this.root.add(mesh); return { pos: new THREE.Vector3(p[0], p[1] + 0.9, p[2]), mesh, cd: 0 }; });
     // start grid
     this.grid = gp.start.map((s) => ({ p: new THREE.Vector3(...s.p), yaw: Math.atan2(s.f[0], s.f[2]) }));
+    this.extendGrid((o.racers || o.roster || []).length);
 
     // karts
     this.online = !!o.roster; this.hooks = o.hooks || {};
@@ -118,19 +129,40 @@ export class Race {
 
   newAI() { return { offset: (Math.random() - 0.5) * 0.9, wob: Math.random() * 10, stuck: 0, itemWait: 1 + Math.random() * 3, skill: this.diff.skill * (0.95 + Math.random() * 0.07), line: Math.random() }; }
 
-  /** Online: the host sends the full grid, [{char, name, peer (0 = AI), slot}] in kart order. */
+  /** More racers than the circuit's start positions (Custom Race): further rows behind the last ones. */
+  extendGrid(n) {
+    const g = this.grid; if (!g.length || n <= g.length) return;
+    const base = g.length, last = g[base - 1], first = g[0];
+    const fx = Math.sin(first.yaw), fz = Math.cos(first.yaw);
+    // the grid's own row spacing along the start direction, at least 4 m
+    let span = 0; for (const s of g) span = Math.max(span, -((s.p.x - first.p.x) * fx + (s.p.z - first.p.z) * fz));
+    const row = Math.max(4, span / Math.max(1, Math.ceil(base / 2) - 1));
+    for (let i = base; i < n; i++) {
+      const src = g[i % base], back = (Math.floor(i / base) * (span + row));
+      g.push({ p: src.p.clone().add(new THREE.Vector3(-fx * back, 0.5, -fz * back)), yaw: src.yaw });
+    }
+  }
+
+  /** a Kart for a racer description (see the constructor) */
+  makeKart(id, r) {
+    const k = new Kart(id, { charId: String(r.char || 'Reimu').toLowerCase(), isPlayer: !!r.isPlayer, name: r.name || r.char });
+    k.char = r.char; k.skin = r.skin || null; k.vehicle = r.vehicle; k.colors = r.colors || null;
+    k.applyStats(r.stats, this.custom);
+    return k;
+  }
+
+  /** Online: the host sends the full grid, [{char, skin, vehicle, name, peer (0 = AI), slot, visual}] in kart order. */
   buildRoster(o) {
     const used = new Set();
     o.roster.forEach((r, i) => {
-      const cid = this.models.chars.has(r.char) ? r.char : 'reimu';
       let slot = r.slot | 0; if (slot < 0 || slot >= this.grid.length || used.has(slot)) slot = [...this.grid.keys()].find((x) => !used.has(x)) ?? 0; used.add(slot);
       const me = r.peer === o.me;
-      const k = new Kart(`k${i}`, { charId: cid, isPlayer: me, name: String(r.name || this.models.chars.get(cid).name).slice(0, 24) });
+      const k = this.makeKart(`k${i}`, { ...r, isPlayer: me, name: String(r.name || r.char).slice(0, 24) });
       k.idx = i; k.peer = r.peer | 0; k.human = k.peer > 0;
       k.remote = o.isHost ? (k.human && !me) : !me;   // the host simulates the AI karts, everyone simulates their own kart
       const g = this.grid[slot]; k.place(g.p.clone().add(new THREE.Vector3(0, 0.6, 0)), g.yaw); k.hold = 0; k.progress = 0;
       if (!k.remote && !me) k.ai = this.newAI();
-      this.addVisual(k); this.karts.push(k);
+      this.addVisual(k, r.visual); this.karts.push(k);
       if (me) this.player = k;
     });
     if (!this.player) this.player = this.karts[0];
@@ -140,36 +172,31 @@ export class Race {
   takeOver(k) { if (!k.remote) return; k.remote = false; k.net = null; if (!k.isPlayer) k.ai = this.newAI(); }
 
   buildSolo(o) {
-    const ids = o.chars.slice();
-    const n = Math.min(this.grid.length, 1 + (o.aiCount ?? 7));
-    const order = [...Array(n).keys()];
-    // the player starts near the back, like the original
-    const playerSlot = Math.min(n - 1, Math.max(0, n - 3));
-    const slots = order.filter((i) => i !== playerSlot);
-    for (let i = slots.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [slots[i], slots[j]] = [slots[j], slots[i]]; }
-    const mk = (cid, isPlayer, slot, i) => {
-      const k = new Kart(isPlayer ? 'player' : `ai${i}`, { charId: cid, isPlayer, name: this.models.chars.get(cid).name });
+    const rs = o.racers, n = Math.min(this.grid.length, rs.length);
+    // the player starts from the back of the grid, like in the original (8th of 8 when the lights go out)
+    const player = rs.find((r) => r.isPlayer) || rs[0];
+    const others = rs.filter((r) => r !== player).slice(0, n - 1);
+    const order = [...others, player];
+    order.forEach((r, slot) => {
+      const k = this.makeKart(r === player ? 'player' : `ai${slot}`, r);
       const g = this.grid[slot];
       k.place(g.p.clone().add(new THREE.Vector3(0, 0.6, 0)), g.yaw);
       k.hold = 0; k.progress = 0;
-      if (!isPlayer) k.ai = this.newAI();
+      if (r !== player) k.ai = this.newAI();
       k.idx = this.karts.length;
-      this.addVisual(k);
+      this.addVisual(k, r.visual);
       this.karts.push(k);
-      return k;
-    };
-    this.player = mk(o.playerChar, true, playerSlot, 0);
-    let ai = 0;
-    for (const s of slots) mk(ids[ai % ids.length], false, s, ai++);
+      if (r === player) this.player = k;
+    });
   }
 
-  addVisual(k) {
+  addVisual(k, vis) {
     const grp = new THREE.Group();
-    const model = this.models.build(k.charId); grp.add(model);
+    const model = new THREE.Group(); grp.add(model);
+    if (vis) model.add(vis.group);
     const flame = makeFlame(); flame.position.set(0, 0.42, -1.55); grp.add(flame);
     const flame2 = makeFlame(); flame2.position.set(0.0, 0.42, -1.55); flame2.scale.set(0.6, 0.6, 0.6); grp.add(flame2);
     const shadow = makeShadow(); this.root.add(shadow);
-    const mark = null;
     this.root.add(grp);
     const shieldG = new THREE.Group(); shieldG.visible = false;
     for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe36a })); shieldG.add(b); }
@@ -179,7 +206,22 @@ export class Race {
     grp.add(slashG);
     const frogM = this.items.model('frog', { size: 0.9 }); frogM.visible = false; frogM.position.set(0, 1.9, -0.1); grp.add(frogM);
     if (k.human && !k.isPlayer) { const tag = makeTag(k.name); tag.position.set(0, 2.55, 0); grp.add(tag); }
-    this.visuals.set(k, { grp, model, flame, flame2, shadow, shieldG, slashG, frogM, fumo: model.getObjectByName('fumo') });
+    this.visuals.set(k, { grp, model, racer: vis || null, flame, flame2, shadow, shieldG, slashG, frogM, fumo: vis ? vis.fumo : null, mats: null, tint: '' });
+  }
+
+  /** star / freeze glow: the racer gets its own copies of the (shared) materials the first time */
+  tint(v, key, color) {
+    if (v.tint === key) return; v.tint = key;
+    if (!v.racer) return;
+    if (!v.mats) {
+      v.mats = [];
+      v.racer.group.traverse((o) => {
+        if (!o.isMesh) return;
+        const own = (m) => { const c = m.userData && m.userData.kart ? m : m.clone(); if (c.emissive) { c.userData.emis0 = c.emissive.clone(); v.mats.push(c); } return c; };
+        o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
+      });
+    }
+    for (const m of v.mats) { if (color) m.emissive.copy(color); else m.emissive.copy(m.userData.emis0); }
   }
 
   dispose() {
@@ -193,10 +235,14 @@ export class Race {
     this.events.length = 0;
     this.input = input;
     if (this.state === 'countdown') {
-      this.countdown -= Math.min(dt, 0.1);
-      const c = Math.ceil(this.countdown - 1);
-      if (c !== this.lastCount) { this.lastCount = c; if (c >= 1 && c <= 3) this.events.push({ type: 'count', n: c }); }
-      if (this.countdown <= 1) { this.state = 'racing'; this.raceTime = 0; this.events.push({ type: 'go' }); for (const k of this.karts) k.lapStart = 0; }
+      // StartingSequence: onSecondPassed(n) once a second from GetCountdown() down to 0 ("START"), then the race runs
+      this.cdT += Math.min(dt, 0.1);
+      const i = Math.floor(this.cdT - COUNT_DELAY);
+      if (i >= 0 && i !== this.cdShown) {
+        this.cdShown = i; const n = this.countN - i;
+        if (n > 0) this.events.push({ type: 'count', n });
+        else { this.state = 'racing'; this.raceTime = 0; this.events.push({ type: 'go' }); for (const k of this.karts) k.lapStart = 0; }
+      }
     }
     const racing = this.state === 'racing' || this.state === 'finishing';
     if (racing) this.raceTime += dt;
@@ -229,7 +275,6 @@ export class Race {
     if (k.isPlayer) inp = (racing && !k.finished) ? this.input : { steer: 0, accel: k.finished ? 0 : 0, brake: k.finished ? 0.2 : 0, drift: false };
     else inp = racing ? this.aiInput(k, h) : { steer: 0, accel: 0, brake: 0, drift: false };
     if (k.isPlayer && k.finished) inp = this.autoDrive(k, h);
-    if (this.state === 'countdown' && k.isPlayer && this.countdown < 2.2 && this.input.accel > 0.5) k._early = true; // rocket start bookkeeping
     k.update(h, inp, this.world);
   }
 
@@ -297,8 +342,9 @@ export class Race {
         k.cpNext = (idx + 1) % this.cps.length;
         if (idx === 0) {
           k.lap++;
-          if (k.lap > 1) { const lt = this.raceTime - k.lapStart; k.lapTimes.push(lt); if (lt < k.best) k.best = lt; if (k.isPlayer) this.events.push({ type: 'lap', lap: k.lap - 1, time: lt, best: lt <= k.best }); }
-          k.lapStart = this.raceTime;
+          // lap 1 runs from the start signal, not from the first crossing of the line (the original's lap
+          // timer is already counting while the karts roll up to the line)
+          if (k.lap > 1) { const lt = this.raceTime - k.lapStart; k.lapTimes.push(lt); if (lt < k.best) k.best = lt; if (k.isPlayer) this.events.push({ type: 'lap', lap: k.lap - 1, time: lt, best: lt <= k.best }); k.lapStart = this.raceTime; }
           if (k.lap > this.laps) this.kartFinished(k);
           else if (k.isPlayer && k.lap > 1) this.events.push({ type: 'newlap', lap: k.lap });
         }
@@ -367,7 +413,8 @@ export class Race {
     // upcoming bend
     const i0 = k.wp, i1 = (k.wp + 1 + (speed > 28 ? 1 : 0)) % path.n, i2 = (k.wp + 3 + (speed > 28 ? 1 : 0)) % path.n;
     const sev = Math.abs(wrapPI(path.yaw[i2] - path.yaw[i0]));
-    let target = T.vmax * ai.skill * (1 - clamp((sev - 0.22) * 0.95, 0, 0.5));
+    const vmax = k.vmax || T.vmax;
+    let target = vmax * ai.skill * (1 - clamp((sev - 0.22) * 0.95, 0, 0.5));
     // rubber band relative to the player
     const pl = this.player;
     if (pl && k !== pl && !pl.finished) {
@@ -375,13 +422,13 @@ export class Race {
       target *= 1 + clamp(gap / 14, -1, 1) * (gap > 0 ? this.diff.rubber : this.diff.rubber * 0.8);
     }
     if (k.surface & 1) target *= 0.7;
-    k.speedScale = clamp(target / T.vmax, 0.4, 1.2);
+    k.speedScale = clamp(target / vmax, 0.4, 1.2);
     const accel = speed < target ? 1 : 0;
     const brake = speed > target * 1.12 ? clamp((speed - target) / 14, 0, 0.8) : 0;
     // stuck → respawn
     if (Math.abs(speed) < 1.8 && k.hold <= 0 && k.fallT <= 0 && k.spin <= 0) { ai.stuck += h; if (ai.stuck > 2.4) { ai.stuck = 0; k.respawn(); } } else ai.stuck = Math.max(0, ai.stuck - h * 2);
     // items
-    if (k.item && !k.finished) {
+    if (k.item && !k.finished && !(k.itemLock > 0)) {
       ai.itemWait -= h;
       if (ai.itemWait <= 0) {
         const d = this.items.defs[k.item], kind = d.kind;
@@ -394,8 +441,7 @@ export class Race {
         if (fire) { this.useItem(k, behind); ai.itemWait = 2 + Math.random() * 3; }
       }
     }
-    const nitro = k.nitro > 55 && Math.abs(steer) < 0.2 && k.grounded && accel > 0.5 || (k.nitroOn && k.nitro > 4 && Math.abs(steer) < 0.35);
-    return { steer, accel, brake, drift: false, nitro };
+    return { steer, accel, brake, drift: false };
   }
 
   nearestBehind(k, maxD) {
@@ -431,8 +477,8 @@ export class Race {
         if (k.remote || k.item || k.finished || k.fallT > 0) continue;
         const dx = k.pos.x - b.pos.x, dz = k.pos.z - b.pos.z;
         if (dx * dx + dz * dz < 4.2 && Math.abs(k.pos.y + 0.6 - b.pos.y) < 2.6) {
-          b.cd = 3.5; b.mesh.visible = false; this.hooks.box?.(this.boxes.indexOf(b));
-          k.item = this.rollItem(k); k.itemT = this.time;
+          b.cd = this.boxRespawn; b.mesh.visible = false; this.hooks.box?.(this.boxes.indexOf(b));
+          k.item = this.rollItem(k); k.itemT = this.time; k.itemLock = ITEM_GIVE_TIME;
           this.particles.burst(b.pos.x, b.pos.y, b.pos.z, 0xc9a6ff, 18, 6, 0.6);
           if (k.isPlayer) this.events.push({ type: 'pickup', item: k.item });
           break;
@@ -442,12 +488,12 @@ export class Race {
   }
 
   /** Online: another player took box `i`. */
-  boxTaken(i) { const b = this.boxes[i]; if (!b || b.cd > 0) return; b.cd = 3.5; b.mesh.visible = false; this.particles.burst(b.pos.x, b.pos.y, b.pos.z, 0xc9a6ff, 18, 6, 0.6); }
+  boxTaken(i) { const b = this.boxes[i]; if (!b || b.cd > 0) return; b.cd = this.boxRespawn; b.mesh.visible = false; this.particles.burst(b.pos.x, b.pos.y, b.pos.z, 0xc9a6ff, 18, 6, 0.6); }
 
   rollItem(k) { return this.items.roll(k.rank - 1, k, this.time); }
 
   useItem(k, behind = false) {
-    if (k.remote || !k.item || k.spin > 0 || k.fallT > 0 || k.frozen > 0) return false;
+    if (k.remote || !k.item || k.itemLock > 0 || k.spin > 0 || k.fallT > 0 || k.frozen > 0) return false;
     const id = k.item, ok = this.items.use(this, k, behind);
     if (ok) this.hooks.item?.(k, id, behind);
     return ok;
@@ -494,7 +540,8 @@ export class Race {
     // per-kart item effects
     for (const k of this.karts) {
       if (k.remote) { if (k.slash > 0) for (const o of this.karts) { if (o === k || o.remote || o.finished) continue; if (o.pos.distanceToSquared(k.pos) < 5.5 * 5.5 && !(o._slashed > this.time)) { if (this.damage(o) !== false) o._slashed = this.time + 0.8; } } continue; }
-      if (k.chain) { k.chain.t -= dt; if (k.chain.t <= 0) { if (!k.item) { k.item = k.chain.item; if (k.isPlayer) this.events.push({ type: 'pickup', item: k.item }); } k.chain = null; } }
+      if (k.itemLock > 0) k.itemLock -= dt;
+      if (k.chain) { k.chain.t -= dt; if (k.chain.t <= 0) { if (!k.item) { k.item = k.chain.item; k.itemLock = ITEM_GIVE_TIME; if (k.isPlayer) this.events.push({ type: 'pickup', item: k.item }); } k.chain = null; } }
       if (k.shield) { k.shield.t -= dt; if (k.shield.t <= 0 || k.shield.n <= 0) k.shield = null; }
       if (k.frozen > 0) k.frozen -= dt;
       if (k.frogT > 0) k.frogT -= dt;
@@ -519,6 +566,7 @@ export class Race {
       if (k.drift.on) yawVis = k.drift.dir * 0.32;
       yawVis += k.spinAngle;
       v.model.rotation.set(0, yawVis, 0);
+      if (v.racer) Fumos.animate(v.racer, (k.speed * dt) / 0.32, k.steerVis);
       v.model.position.y = 0.04 + (k.hop > 0 ? Math.sin(k.hop * Math.PI) * 0.35 : 0) + (k.bump > 0 ? Math.sin(k.bump * 6) * 0.03 : 0);
       v.model.rotation.z = -k.steerVis * 0.07 * Math.min(1, Math.abs(k.speed) / 15) + (k.drift.on ? -k.drift.dir * 0.08 : 0);
       if (v.fumo) { v.fumo.rotation.z = k.steerVis * 0.1; v.fumo.rotation.x = clamp(-k.speed / 400, -0.06, 0.05); }
@@ -526,20 +574,19 @@ export class Race {
       // invulnerability blink
       const blink = k.invuln > 0 && k.hold <= 0 && k.star <= 0 ? ((this.time * 14) | 0) % 2 === 0 : true;
       v.model.visible = blink || k.spin > 0;
-      // star: rainbow shimmer
-      const mats = this.models.chars.get(k.charId);
-      if (k.star > 0) { const c = new THREE.Color().setHSL((this.time * 1.5) % 1, 1, 0.45); mats.kartMat.emissive.copy(c); mats.fumoMat.emissive.copy(c); }
-      else if (k.frozen > 0) { mats.kartMat.emissive.setRGB(0.25, 0.5, 0.7); mats.fumoMat.emissive.setRGB(0.25, 0.5, 0.7); }
-      else { mats.kartMat.emissive.setScalar(0); mats.fumoMat.emissive.setScalar(0); }
+      // star: rainbow shimmer, frozen: icy
+      if (k.star > 0) this.tint(v, 'star' + (((this.time * 12) | 0) % 24), _c.setHSL((this.time * 1.5) % 1, 1, 0.45));
+      else if (k.frozen > 0) this.tint(v, 'frozen', _c.setRGB(0.25, 0.5, 0.7));
+      else this.tint(v, '', null);
       // item visuals
       v.shieldG.visible = !!k.shield;
       if (k.shield) v.shieldG.children.forEach((b, i) => { const a = this.time * 3 + i * Math.PI / 2; b.position.set(Math.cos(a) * 1.3, 0.9, Math.sin(a) * 1.3); b.visible = i < k.shield.n; });
       v.slashG.visible = k.slash > 0; if (k.slash > 0) v.slashG.rotation.y = this.time * 14;
       v.frogM.visible = k.frogT > 0; if (k.frogT > 0) v.frogM.rotation.y = this.time * 3;
       // flames
-      const on = k.boost > 0 || k.star > 0 || k.nitroOn;
+      const on = k.boost > 0 || k.star > 0;
       v.flame.visible = v.flame2.visible = on;
-      if (on) { const fm = v.flame.userData.mats, nit = k.nitroOn && !(k.boost > 0) && !(k.star > 0); v.flame.material = v.flame2.material = nit ? fm.n : fm.m; }
+      if (on) v.flame.material = v.flame2.material = v.flame.userData.mats.m;
       if (on) { const s = 0.8 + Math.random() * 0.5; v.flame.scale.set(s, s, 0.8 + Math.random() * 0.9); v.flame2.scale.copy(v.flame.scale).multiplyScalar(0.6); }
       // shadow
       const sh = v.shadow;
@@ -562,12 +609,13 @@ export class Race {
   _lastGroundY(k) { const g = this.world.ground(k.pos.x, k.pos.y + 0.3, k.pos.z, 0.2, 30); return g.found ? g.y : k.pos.y - 30; }
 
   // ------------------------------------------------------------------ camera
-  updateCamera(cam, dt, aspect) {
+  updateCamera(cam, dt, aspect, behind = false) {
     const k = this.player, f = k.forward(new THREE.Vector3());
-    const camYawT = Math.atan2(f.x, f.z);
+    const camYawT = Math.atan2(f.x, f.z) + (behind ? Math.PI : 0);
     // blend heading with the velocity direction so drifting looks natural
     if (!this.camInit) { this.camYaw = camYawT; this.camInit = true; }
     let dy = wrapPI(camYawT - this.camYaw);
+    if (behind !== !!this._behind) { this._behind = behind; this.camYaw = camYawT; dy = 0; this.camPos.set(0, 0, 0); this.camLook.set(0, 0, 0); } // LookBehindPivot flips at once
     this.camYaw += dy * Math.min(1, dt * (k.drift.on ? 2.2 : 5.5));
     const portrait = aspect < 1;
     const back = portrait ? 7.4 : 6.0, height = portrait ? 3.4 : 2.7;
@@ -589,7 +637,7 @@ export class Race {
     if (this.shake > 0) cam.position.add(new THREE.Vector3((Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25));
     cam.lookAt(this.camLook);
     const baseFov = portrait ? 72 : 62;
-    const targetFov = baseFov + clamp(sp / T.vmax, 0, 1.4) * 9 + (k.boost > 0 || k.nitroOn ? 8 : 0);
+    const targetFov = baseFov + clamp(sp / T.vmax, 0, 1.4) * 9 + (k.boost > 0 ? 8 : 0);
     this.fov += (targetFov - this.fov) * Math.min(1, dt * 4);
     if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   }

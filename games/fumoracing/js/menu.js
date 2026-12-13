@@ -1,0 +1,267 @@
+// Main menu scene (menu2): MainMenu, RaceMenu, Options (Audio / Language), Extras (Credits, Music Room),
+// driven by the original canvas (assets/ui/menu.json) and its Button / MenuUIButton / MenuUISelector data.
+import { UI, loadCanvas, tween, Ease } from './ui.js';
+import { Page, tapPrompts } from './nav.js';
+import { mouseHover } from './input.js';
+
+const TRANSITION = 1.0; // MainToRaceTransition / MainOptionsTransition._duration
+
+export class Menu {
+  constructor(app) { this.app = app; this.cv = null; this.page = null; this.quit = { t: 0, on: false }; }
+
+  async load() {
+    const app = this.app, cv = this.cv = await loadCanvas('menu', { z: 10, root: app.uiRoot });
+    cv.show(false);
+    const $ = (p) => cv.$(p);
+    this.main = $('MainMenu'); this.race = $('RaceMenu'); this.options = $('OptionsMenu'); this.extras = $('ExtrasMenu');
+    this.credits = $('Credits'); this.musicRoom = $('MusicRoom');
+    this.panels = { VideoButton: $('VideoOptions'), AudioButton: $('AudioOptions'), LanguageButton: $('LanguageOptions') };
+    tapPrompts(cv.root, app.input);
+    // remember the layout the transitions animate from
+    this.home = new Map();
+    for (const n of [this.main.$('Logo'), this.main.$('LowerOptionsPivot'), this.main.$('WheelRoot'), this.main.$('LowerOptionsPIvot2'), this.main.$('WheelOptions'),
+      this.race.$('Wheel'), this.race.$('OptionsPivot'), this.options.$('Pivot'), this.extras.$('Pivot')]) this.home.set(n, n.r.slice());
+
+    const mainButtons = ['RaceButton', 'SoloButton', 'OnlineButton', 'ExtrasButton', 'OptionsButton'];
+    this.pMain = new Page(app, {
+      scope: this.main, cv, buttons: mainButtons, first: 'RaceButton', selector: this.main.$('LowerOptionsPivot/SelectorBG/SelectorPivot'),
+      onSubmit: (n) => {
+        if (n === 'RaceButton') this.toRace();
+        else if (n === 'SoloButton') app.startSelection('TimeTrials');
+        else if (n === 'ExtrasButton') this.toSub(this.extras, this.pExtras, 'CreditsButton');
+        else if (n === 'OptionsButton') this.toSub(this.options, this.pOptions, 'VideoButton');
+      },
+      onCancel: () => {}, // QuittingBehaviour: hold Cancel (see update)
+    });
+    this.pRace = new Page(app, {
+      scope: this.race, cv, buttons: ['GrandPrixButton', 'QuickRaceButton', 'CustomButton'], first: 'GrandPrixButton',
+      onSubmit: (n) => app.startSelection({ GrandPrixButton: 'GrandPrix', QuickRaceButton: 'QuickRace', CustomButton: 'CustomRace' }[n]),
+      onCancel: () => { app.sfx('sfx_menu_back'); this.fromRace(); },
+    });
+    this.pOptions = new Page(app, {
+      scope: this.options, cv, buttons: ['VideoButton', 'AudioButton', 'InputButton', 'AssistButton', 'LanguageButton'], first: 'VideoButton',
+      selector: this.options.$('SelectorPivot'),
+      onSubmit: (n) => { if (this.panels[n]) this.openPanel(n); },
+      onCancel: () => { app.sfx('sfx_menu_back'); this.fromSub(this.options, this.pOptions, 'OptionsButton'); },
+    });
+    this.pExtras = new Page(app, {
+      scope: this.extras, cv, buttons: ['CreditsButton', 'MusicRoomButton'], first: 'CreditsButton', selector: this.extras.$('SelectorPivot'),
+      onSubmit: (n) => { if (n === 'CreditsButton') this.openCredits(); else this.openMusicRoom(); },
+      onCancel: () => { app.sfx('sfx_menu_back'); this.fromSub(this.extras, this.pExtras, 'ExtrasButton'); },
+    });
+    // the Online button is greyed out in this version and navigation skips it (as in the original 0.2.1)
+    // discord link (WebLinkButton) with its hover animation and tooltip
+    const dc = this.main.$('discordserverbutton'), tip = this.main.$('tooltip');
+    dc.on('pointerenter', (e) => { if (!mouseHover(e)) return; dc.play('hover'); tip.setActive(true); });
+    dc.on('pointerleave', () => { dc.play('idle'); tip.setActive(false); });
+    dc.on('click', (e) => { e.stopPropagation(); window.open(dc.script('WebLinkButton')._url, '_blank', 'noopener'); });
+    this.buildPanels();
+  }
+
+  /** opens the main menu (from boot, or back from the selection scene) */
+  open(page = 'main') {
+    const app = this.app; this.cv.show(true);
+    for (const n of [this.race, this.options, this.extras, this.credits, this.musicRoom, ...Object.values(this.panels)]) n.setActive(false);
+    for (const [n, r] of this.home) { n.r = r.slice(); n.place(); }
+    if (page === 'race') { this.main.setActive(false); this.race.setActive(true); this.setPage(this.pRace, 'GrandPrixButton'); }
+    else { this.main.setActive(true); this.setPage(this.pMain, page === 'solo' ? 'SoloButton' : 'RaceButton'); }
+    app.playMusic('Menu');
+  }
+  close() { this.setPage(null); this.cv.show(false); this.stopRoom(); }
+  setPage(p, first) { if (this.page) this.page.leave(); this.page = p; if (p) p.enter(first); this.app.input.consume(); }
+
+  // ------------------------------------------------------------------ transitions
+  run(steps, done) {
+    // steps: [node, fromR, toR, delay, dur, ease]
+    const app = this.app; app.busy = true; let left = steps.length;
+    const end = () => { if (--left > 0) return; app.busy = false; done && done(); };
+    if (!steps.length) { app.busy = false; done && done(); return; }
+    for (const [n, a, b, delay, dur, ease] of steps) {
+      n.r = a.slice(); n.place();
+      tween(dur, (k) => { for (let i = 0; i < 10; i++) n.r[i] = a[i] + (b[i] - a[i]) * k; n.place(); }, { delay, ease, done: end, key: n });
+    }
+  }
+  moved(n, dx, dy) { const r = this.home.get(n).slice(); r[4] += dx; r[5] += dy; return r; }
+
+  toRace() {
+    const m = this.main, r = this.race, H = this.home;
+    this.setPage(null);
+    const logo = m.$('Logo'), lower = m.$('LowerOptionsPivot'), wroot = m.$('WheelRoot'), wheel = r.$('Wheel'), opts = r.$('OptionsPivot');
+    r.setActive(true); m.$('Prompts').setActive(false);
+    this.run([
+      [logo, H.get(logo), this.moved(logo, 0, 700), 0, 0.4 * TRANSITION, Ease.inQuad],
+      [lower, H.get(lower), this.moved(lower, -1700, 0), 0, 0.4 * TRANSITION, Ease.inQuad],
+      [wroot, H.get(wroot), this.moved(wroot, -2400, 0), 0, 0.5 * TRANSITION, Ease.inQuad],
+      [wheel, this.moved(wheel, 900, 700), H.get(wheel), 0, 0.6 * TRANSITION, Ease.outQuad],
+      [opts, this.moved(opts, 1300, 0), H.get(opts), 0.5 * TRANSITION, 0.5 * TRANSITION, Ease.outCubic],
+    ], () => { m.setActive(false); m.$('Prompts').setActive(true); this.setPage(this.pRace, 'GrandPrixButton'); });
+  }
+  fromRace() {
+    const m = this.main, r = this.race, H = this.home;
+    this.setPage(null);
+    const logo = m.$('Logo'), lower = m.$('LowerOptionsPivot'), wroot = m.$('WheelRoot'), wheel = r.$('Wheel'), opts = r.$('OptionsPivot');
+    m.setActive(true); r.$('Prompts').setActive(false);
+    this.run([
+      [opts, H.get(opts), this.moved(opts, 1300, 0), 0, 0.4 * TRANSITION, Ease.inQuad],
+      [wheel, H.get(wheel), this.moved(wheel, 900, 700), 0.3 * TRANSITION, 0.5 * TRANSITION, Ease.inQuad],
+      [logo, this.moved(logo, 0, 700), H.get(logo), 0.4 * TRANSITION, 0.6 * TRANSITION, Ease.outQuad],
+      [lower, this.moved(lower, -1700, 0), H.get(lower), 0.4 * TRANSITION, 0.6 * TRANSITION, Ease.outQuad],
+      [wroot, this.moved(wroot, -2400, 0), H.get(wroot), 0.4 * TRANSITION, 0.6 * TRANSITION, Ease.outQuad],
+    ], () => { r.setActive(false); r.$('Prompts').setActive(true); this.setPage(this.pMain, 'RaceButton'); });
+  }
+  /** MainOptionsTransition (to Options or Extras) */
+  toSub(sub, page, first) {
+    const m = this.main, H = this.home;
+    this.setPage(null);
+    const logo = m.$('Logo'), p2 = m.$('LowerOptionsPIvot2'), wo = m.$('WheelOptions'), piv = sub.$('Pivot');
+    this.run([
+      [logo, H.get(logo), this.moved(logo, 0, 700), 0, 0.5 * TRANSITION, Ease.inQuad],
+      [p2, H.get(p2), this.moved(p2, -900, 0), 0, 0.5 * TRANSITION, Ease.inQuad],
+      [wo, H.get(wo), this.moved(wo, -1000, 0), 0, 0.5 * TRANSITION, Ease.inQuad],
+    ], () => {
+      m.setActive(false); sub.setActive(true);
+      this.run([[piv, this.moved(piv, -900, 0), H.get(piv), 0, 0.5 * TRANSITION, Ease.outCubic]], () => this.setPage(page, first));
+    });
+  }
+  fromSub(sub, page, mainButton) {
+    const m = this.main, H = this.home;
+    this.setPage(null);
+    const logo = m.$('Logo'), p2 = m.$('LowerOptionsPIvot2'), wo = m.$('WheelOptions'), piv = sub.$('Pivot');
+    this.run([[piv, H.get(piv), this.moved(piv, -900, 0), 0, 0.5 * TRANSITION, Ease.inQuad]], () => {
+      sub.setActive(false); m.setActive(true);
+      this.run([
+        [logo, this.moved(logo, 0, 700), H.get(logo), 0, 0.5 * TRANSITION, Ease.outQuad],
+        [p2, this.moved(p2, -900, 0), H.get(p2), 0, 0.5 * TRANSITION, Ease.outCubic],
+        [wo, this.moved(wo, -1000, 0), H.get(wo), 0, 0.5 * TRANSITION, Ease.outCubic],
+      ], () => this.setPage(this.pMain, mainButton));
+    });
+  }
+
+  // ------------------------------------------------------------------ options panels (Audio, Language; Video shows the original list)
+  buildPanels() {
+    const app = this.app; this.rows = {};
+    for (const [btn, panel] of Object.entries(this.panels)) {
+      const content = panel.$('Content');
+      const rows = content.kids.filter((k) => k.script('UIFRSelectable'));
+      const items = rows.map((row) => this.makeRow(row));
+      this.rows[btn] = items;
+      tapPrompts(panel, app.input);
+      for (const [i, it] of items.entries()) {
+        it.row.el.style.pointerEvents = 'auto';
+        it.row.el.addEventListener('pointerenter', (e) => { if (mouseHover(e) && this.panel && this.panel.items === items) this.selRow(i); });
+        it.row.el.addEventListener('click', (e) => { e.stopPropagation(); if (!this.panel || this.panel.items !== items) return; this.selRow(i); const r = it.row.rect(); it.change(e.clientX > r.left + r.width * 0.75 ? 1 : e.clientX > r.left + r.width / 2 ? -1 : 0); });
+      }
+    }
+  }
+  makeRow(row) {
+    const app = this.app, sc = row.script('UIFRSelectable');
+    const img = row.find((sc._image || '@Name').slice(1)); const base = img && img.img ? img.img.s : null;
+    const it = { row, img, base, change: () => {} };
+    const vs = row.script('VolumeSlider') || row.script('GroupVolumeOption');
+    if (vs) {
+      const key = row.name.replace(/VolumeSlider$/, '').toLowerCase(); // master, sfx, ambient, music, ui, engine, item, explosion
+      const handle = row.find('Handle'), val = row.find('SliderValue'), area = row.find('Handle Slide Area');
+      const show = () => { const v = app.volume(key); val.setText(String(Math.round(v * 100))); handle.r[0] = handle.r[2] = v; handle.place(); };
+      it.change = (d) => { if (!d) return; app.setVolume(key, Math.max(0, Math.min(1, Math.round((app.volume(key) + d * 0.05) * 100) / 100))); show(); app.sfx('sfx_menu_move'); };
+      it.show = show; show();
+      if (area) area.el.style.pointerEvents = 'auto';
+    } else if (row.name === 'Language') {
+      const label = row.find('Label'); const langs = [['en', 'English'], ['es', 'Español']];
+      const show = () => label.setText((langs.find((l) => l[0] === UI.lang) || langs[0])[1]);
+      it.change = (d) => { const i = langs.findIndex((l) => l[0] === UI.lang); const n = langs[(i + (d || 1) + langs.length) % langs.length]; app.setLang(n[0]); show(); app.sfx('sfx_menu_move'); };
+      it.show = show; show();
+    }
+    return it;
+  }
+  openPanel(btn) {
+    const panel = this.panels[btn], items = this.rows[btn];
+    this.setPage(null); this.options.setActive(false); panel.setActive(true);
+    for (const it of items) it.show && it.show();
+    this.panel = { btn, panel, items, i: -1 }; this.selRow(0, true);
+    this.app.input.consume();
+  }
+  closePanel() {
+    const { btn, panel } = this.panel; this.panel = null;
+    panel.setActive(false); this.options.setActive(true); this.setPage(this.pOptions, btn);
+  }
+  selRow(i, silent) {
+    const p = this.panel; if (!p || !p.items.length) return; i = (i + p.items.length) % p.items.length;
+    if (p.i === i) return;
+    const prev = p.items[p.i]; if (prev && prev.img) prev.img.setSprite(prev.base);
+    p.i = i; const it = p.items[i]; if (it.img) it.img.setSprite('ElementSelected');
+    const r = it.row.rect(), vp = p.panel.find('Viewport').rect();
+    if (r.bottom > vp.bottom || r.top < vp.top) it.row.el.scrollIntoView({ block: 'nearest' });
+    if (!silent) this.app.sfx('sfx_menu_move');
+  }
+
+  // ------------------------------------------------------------------ extras
+  openCredits() {
+    this.setPage(null); this.extras.setActive(false); this.credits.setActive(true); this.sub = 'credits'; this.app.input.consume();
+  }
+  openMusicRoom() {
+    const app = this.app, data = UI.data.MusicRoomEntry;
+    this.setPage(null); this.extras.setActive(false); this.musicRoom.setActive(true); this.sub = 'room';
+    this.room = { list: Object.entries(data).sort((a, b) => a[1]._order - b[1]._order), i: 0, playing: -1 };
+    this.musicRoom.$('Buttons').play('mr_idle');
+    this.roomShow(); app.input.consume();
+  }
+  roomShow() {
+    const r = this.room, mr = this.musicRoom, n = r.list.length;
+    const slots = { 'Music (1)': 0, Music: 1, Selected: 2, 'Music (2)': 3, 'Music (3)': 4, 'Music (4)': 0 };
+    for (const [slot, idx] of Object.entries(slots)) { const t = mr.$('Buttons').find(slot + '/Text'); if (t) t.setText(r.list[(r.i + idx - 2 + n * 2) % n][1]._name); }
+    const e = r.list[r.i][1]; mr.$('musiccredits').setText(e._credits.replace(/\r/g, ''));
+    const label = mr.find('label'); if (label && e._vinylCover) label.setSprite(e._vinylCover.replace(/^spr:/, ''));
+  }
+  roomMove(d) {
+    const r = this.room, b = this.musicRoom.$('Buttons'), n = r.list.length;
+    const idle = () => { b.play('mr_idle'); b.$('Selected').setSprite('MR_Selected'); b.$('Music').setSprite('MR_Far'); };
+    // mr_up slides the list down one slot; mr_down is the same motion played backwards (state speed -2)
+    if (d > 0) { r.i = (r.i + 1) % n; this.roomShow(); b.play('mr_down', { done: idle }); }
+    else b.play('mr_up', { done: () => { r.i = (r.i - 1 + n) % n; this.roomShow(); idle(); } });
+    this.app.sfx('sfx_menu_move');
+  }
+  stopRoom() { if (this.room && this.room.playing >= 0) { this.room.playing = -1; this.app.playMusic('Menu'); } }
+
+  // ------------------------------------------------------------------ frame
+  update(dt) {
+    const app = this.app, input = app.input;
+    if (!this.cv || !this.cv.visible) return;
+    // RotateOverTime on the wheels and the disc
+    for (const n of this.spinners || (this.spinners = this.cv.root.all((x) => !!x.script('RotateOverTime')))) {
+      if (!n.active) continue; n.z += n.script('RotateOverTime')._rotation[2] * dt; n.applyTransform();
+    }
+    if (app.busy) return;
+    if (this.page) {
+      this.page.update(input);
+      // QuittingBehaviour on the main menu: hold Cancel for _holdTime
+      if (this.page === this.pMain) this.updateQuit(dt, input.down('cancel'));
+      return;
+    }
+    if (this.panel) {
+      const p = this.panel;
+      if (input.hit('up')) this.selRow(p.i - 1); else if (input.hit('down')) this.selRow(p.i + 1);
+      else if (input.hit('left')) p.items[p.i].change(-1); else if (input.hit('right')) p.items[p.i].change(1);
+      else if (input.hit('ok')) p.items[p.i].change(1);
+      else if (input.hit('cancel')) { app.sfx('sfx_menu_back'); this.closePanel(); }
+      return;
+    }
+    if (this.sub === 'credits') {
+      if (input.hit('cancel') || input.hit('ok')) { app.sfx('sfx_menu_back'); this.credits.setActive(false); this.extras.setActive(true); this.sub = null; this.setPage(this.pExtras, 'CreditsButton'); }
+      return;
+    }
+    if (this.sub === 'room') {
+      if (input.hit('up')) this.roomMove(-1); else if (input.hit('down')) this.roomMove(1);
+      else if (input.hit('ok')) { const e = this.room.list[this.room.i]; this.room.playing = this.room.i; app.sfx('sfx_menu_select'); app.playMusic(e[0], { room: true }); }
+      else if (input.hit('use')) { if (this.room.playing >= 0) { this.room.playing = -1; app.stopMusic(); } }
+      else if (input.hit('cancel')) { app.sfx('sfx_menu_back'); this.stopRoom(); this.musicRoom.setActive(false); this.extras.setActive(true); this.sub = null; this.setPage(this.pExtras, 'MusicRoomButton'); }
+    }
+  }
+  updateQuit(dt, held) {
+    const q = this.quit, panel = this.main.$('quitting'), bar = this.main.$('quitbar'), hold = 1.0;
+    if (held) {
+      q.t += dt; if (!q.on) { q.on = true; panel.setActive(true); }
+      bar.setFill(Math.min(1, q.t / hold));
+      if (q.t >= hold) { q.t = 0; q.on = false; panel.setActive(false); this.app.quit(); }
+    } else if (q.on || q.t) { q.t = 0; q.on = false; panel.setActive(false); }
+  }
+}

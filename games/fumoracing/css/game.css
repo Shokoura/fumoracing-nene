@@ -1,242 +1,37 @@
-/* Pretendard (OFL, by Kil Hyung-jin): the official dynamic-subset files that cover Latin text */
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.91.woff2") format("woff2"); unicode-range: U+20-22, U+27-2a, U+2c-39, U+3a-3b, U+3f, U+41-4e, U+4f-5d, U+61-7b, U+7d, U+a0-a1, U+ab, U+ad-ae, U+b7, U+bb, U+bf, U+2013-2014, U+201c-201d, U+2122, U+ac00, U+ace0, U+ae30, U+b2e4, U+b85c, U+b9ac, U+c0ac, U+c2a4, U+c2dc, U+c774, U+c778, U+c9c0, U+d558; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.88.woff2") format("woff2"); unicode-range: U+26, U+2b, U+3e, U+40, U+7e, U+ac01, U+ac19, U+ac1d, U+aca0, U+aca9, U+acb0, U+ad8c, U+ae09, U+ae38, U+ae40, U+aed8, U+b09c, U+b0a0, U+b108, U+b204, U+b298, U+b2d8, U+b2eb-b2ec, U+b2f4, U+b313, U+b358, U+b450, U+b4e0, U+b54c, U+b610, U+b780, U+b78c, U+b791, U+b8e8, U+b958, U+b974, U+b984, U+b9b0, U+b9bc-b9bd, U+b9ce, U+ba70, U+bbfc, U+bc0f, U+bc15, U+bc1b, U+bc31, U+bc95, U+bcc0, U+bcc4, U+bd81, U+bd88, U+c0c8, U+c11d, U+c13c, U+c158, U+c18d, U+c1a1, U+c21c, U+c4f0, U+c54a, U+c560, U+c5b8, U+c5c8, U+c5f4, U+c628, U+c62c, U+c678, U+c6cc, U+c808, U+c810, U+c885, U+c88b, U+c900, U+c988, U+c99d, U+c9c8, U+cc3d-cc3e, U+cc45, U+cd08, U+ce20, U+cee4, U+d074, U+d0a4, U+d0dd, U+d2b9, U+d3b8, U+d3c9, U+d488, U+d544, U+d559, U+d56d, U+d588, U+d615, U+d648, U+d655, U+d658, U+d65c; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.86.woff2") format("woff2"); unicode-range: U+3c-3d, U+2026, U+24d2, U+314b, U+ac11, U+acf3, U+ad74, U+ad81, U+adf9, U+ae34, U+af43, U+afb8, U+b05d, U+b07c, U+b110, U+b118, U+b17c, U+b180, U+b18d, U+b192, U+b2cc, U+b355, U+b378, U+b4a4, U+b4ef, U+b78d, U+b799, U+b7a9, U+b7fd, U+b807, U+b80c, U+b839, U+b9b4, U+b9db, U+ba3c, U+bab0, U+bba4, U+bc94, U+be4c, U+c154, U+c1c4, U+c26c, U+c2ac, U+c2ed, U+c4f4, U+c55e, U+c561, U+c571, U+c5b5, U+c5c4, U+c654-c655, U+c695, U+c6e8, U+c6f9, U+c724, U+c751, U+c775, U+c7a0, U+c7c1, U+c874, U+c880, U+c9d5, U+c9f8, U+cabd, U+cc29, U+cc2c, U+cca8, U+ccab, U+ccd0, U+ce21, U+ce35, U+ce7c, U+ce90, U+cee8, U+cef4, U+cfe0, U+d070, U+d0b9, U+d0c1, U+d0c4, U+d0c8, U+d15c, U+d1a1, U+d2c0, U+d300, U+d314, U+d3ed, U+d478, U+d480, U+d48d, U+d508, U+d53d, U+d5e4, U+d611, U+d61c, U+d68d, U+d6a8, U+d798; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.87.woff2") format("woff2"); unicode-range: U+23, U+25, U+5f, U+a9, U+ac08, U+ac78, U+aca8, U+acac, U+ace8, U+ad70, U+adc0, U+addc, U+b137, U+b140, U+b208, U+b290, U+b2f5, U+b3c5, U+b3cc, U+b420, U+b429, U+b529, U+b530, U+b77d, U+b79c, U+b7a8, U+b7c9, U+b7f0, U+b7fc, U+b828, U+b860, U+b9ad, U+b9c1, U+b9c9, U+b9dd-b9de, U+b9e8, U+ba38-ba39, U+babb, U+bc00, U+bc8c, U+bca0, U+bca4, U+bcd1, U+bcfc, U+bd09, U+bdf0, U+be60, U+c0ad, U+c0b4, U+c0bc, U+c190, U+c1fc, U+c220, U+c288, U+c2b9, U+c2f6, U+c528, U+c545, U+c558, U+c5bc, U+c5d4, U+c600, U+c644, U+c6c0, U+c6c3, U+c721, U+c798, U+c7a1, U+c811, U+c838, U+c871, U+c904, U+c990, U+c9dc, U+cc38, U+cc44, U+cca0, U+cd1d, U+cd95, U+cda9, U+ce5c, U+cf00, U+cf58, U+d150, U+d22c, U+d305, U+d328, U+d37c, U+d3f0, U+d551, U+d5a5, U+d5c8, U+d5d8, U+d63c, U+d64d, U+d669, U+d734, U+d76c; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.81.woff2") format("woff2"); unicode-range: U+24, U+60, U+3b9, U+3bb, U+3bd, U+2191, U+2606, U+300c-300d, U+3131, U+3134, U+3139, U+3141-3142, U+3148, U+3161, U+3163, U+321c, U+4eba, U+5317, U+ac31, U+ac77, U+ac9f, U+acb9, U+acf0-acf1, U+acfd, U+ad73, U+af3d, U+b00c, U+b04a, U+b057, U+b0c4, U+b188, U+b1cc, U+b214, U+b2db, U+b2ee, U+b304, U+b4ed, U+b518, U+b5bc, U+b625, U+b69c-b69d, U+b7ac, U+b801, U+b86c, U+b959, U+b95c, U+b985, U+ba48, U+bb58, U+bc0c, U+bc38, U+bc85, U+bc9a, U+bf40, U+c068, U+c0bd, U+c0cc, U+c12f, U+c149, U+c1e0, U+c22b, U+c22d, U+c250, U+c2fc, U+c300, U+c313, U+c370, U+c3d8, U+c557, U+c580, U+c5e3, U+c62e, U+c634, U+c6f0, U+c74d, U+c783, U+c78e, U+c796, U+c7bc, U+c92c, U+ca4c, U+cc1c, U+cc54, U+cc59, U+ce04, U+cf30, U+cfc4, U+d140, U+d321, U+d38c, U+d399, U+d54f, U+d587, U+d5d0, U+d6e8, U+d770; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.83.woff2") format("woff2"); unicode-range: U+e7, U+2022, U+203b, U+25c0, U+2605, U+2661, U+3147, U+318d, U+672c, U+8a9e, U+acaa, U+acbc, U+ad1c, U+ae4a, U+ae5c, U+b044, U+b054, U+b0c8-b0c9, U+b2a6, U+b2d0, U+b35c, U+b364, U+b428, U+b454, U+b465, U+b4b7, U+b4e3, U+b51c, U+b5a1, U+b784, U+b790, U+b7ab, U+b7f4, U+b82c, U+b835, U+b8e9, U+b8f8, U+b9d8, U+b9f9, U+ba5c, U+ba64, U+babd, U+bb18, U+bb3b, U+bbff, U+bc0d, U+bc45, U+bc97, U+bcbc, U+be45, U+be75, U+be7c, U+bfcc, U+c0b6, U+c0f7, U+c14b, U+c2b4, U+c30d, U+c4f8, U+c5bb, U+c5d1, U+c5e0, U+c5ee, U+c5fd, U+c606, U+c6c5, U+c6e0, U+c708, U+c81d, U+c820, U+c824, U+c878, U+c918, U+c96c, U+c9e4, U+c9f1, U+cc2e, U+cd09, U+cea1, U+cef5, U+cef7, U+cf64, U+cf69, U+cfe8, U+d035, U+d0ac, U+d230, U+d234, U+d2f4, U+d31d, U+d575, U+d578, U+d608, U+d614, U+d718, U+d751, U+d761, U+d78c, U+d790; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.85.woff2") format("woff2"); unicode-range: U+5e, U+25b2, U+25b6, U+314e, U+ac24, U+ace1, U+ace4, U+ae68, U+af2d, U+b0d0, U+b0e5, U+b150, U+b155, U+b193, U+b2c9, U+b2dd, U+b3c8, U+b3fc, U+b410, U+b458, U+b4dd, U+b5a0, U+b5a4, U+b5bb, U+b7b5, U+b838, U+b840, U+b86f, U+b8f9, U+b960, U+b9e5, U+bab8, U+bb50, U+bc1d, U+bc24-bc25, U+bca8, U+bcbd, U+bd04, U+bd10, U+bd24, U+be48, U+be5b, U+be68, U+c05c, U+c12c, U+c140, U+c15c, U+c168, U+c194, U+c219, U+c27d, U+c2a8, U+c2f1, U+c2f8, U+c368, U+c554-c555, U+c559, U+c564, U+c5d8, U+c5fc, U+c625, U+c65c, U+c6b1, U+c728, U+c794, U+c84c, U+c88c, U+c8e0, U+c8fd, U+c998, U+c9dd, U+cc0d, U+cc30, U+ceec, U+cf13, U+cf1c, U+cf5c, U+d050, U+d07c, U+d0a8, U+d134, U+d138, U+d154, U+d1f4, U+d2bc, U+d329, U+d32c, U+d3d0, U+d3f4, U+d3fc, U+d56b, U+d5cc, U+d600-d601, U+d639, U+d6c8, U+d754, U+d765; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.71.woff2") format("woff2"); unicode-range: U+81-82, U+84, U+a2-a5, U+a7-a8, U+aa, U+ac, U+b1-b3, U+b6, U+b8-ba, U+bc-be, U+c0, U+c2, U+c6-cb, U+ce-d0, U+d4, U+d8-d9, U+db-dc, U+de-df, U+e6, U+eb, U+ee-f0, U+f4, U+f7-f9, U+fb, U+fe-ff, U+111, U+126-127, U+132-133, U+138, U+13f-142, U+149-14b, U+152-153, U+166-167, U+2bc, U+2c7, U+2d0, U+2d8-2d9, U+2db-2dd, U+391-394, U+396-3a1, U+3a3-3a9, U+3b2-3b6, U+3b8, U+3bc, U+3be-3c1, U+3c3-3c9, U+2010, U+2015-2016, U+2018-2019, U+201b, U+201f-2021, U+2025, U+2030, U+2033-2036, U+203c, U+203e, U+2042, U+2074, U+207a-207f, U+2081-2084, U+2109, U+2113, U+2116, U+2121, U+2126, U+212b, U+2153-2154; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.78.woff2") format("woff2"); unicode-range: U+2039-203a, U+223c, U+25b3, U+25b7, U+25bd, U+25cf, U+266a, U+3002, U+300b, U+304b, U+3057, U+305f, U+306a-306b, U+307e, U+308a-308b, U+3093, U+30a2, U+30af, U+30b9, U+30c3, U+30c8, U+30e9-30eb, U+33a1, U+4e00, U+524d, U+5357, U+5b50, U+7121, U+884c, U+9751, U+ac94, U+aebe, U+aecd, U+af08, U+af41, U+af49, U+b010, U+b053, U+b109, U+b11b, U+b128, U+b154, U+b291, U+b2e6, U+b301, U+b385, U+b525, U+b5b4, U+b729, U+b72f, U+b738, U+b7ff, U+b837, U+b975, U+ba67, U+bb47, U+bc1f, U+bd90, U+bfd4, U+c27c, U+c324, U+c379, U+c3e0, U+c465, U+c53b, U+c58c, U+c610, U+c653, U+c6cd, U+c813, U+c82f, U+c999, U+c9e0, U+cac4, U+cad3, U+cbd4, U+cc10, U+cc22, U+ccb8, U+ccbc, U+cda5, U+ce84, U+cea3, U+cf67, U+cfe1, U+d241, U+d30d, U+d31c, U+d391, U+d401, U+d479, U+d5c9, U+d5db, U+d649, U+d6d4; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.82.woff2") format("woff2"); unicode-range: U+d7, U+ea, U+fc, U+2192, U+25bc, U+3000, U+3137, U+3145, U+315c, U+7f8e, U+ac13, U+ac71, U+ac90, U+acb8, U+ace7, U+ad7f, U+ae50, U+aef4, U+af34, U+afbc, U+b048, U+b09a, U+b0ad, U+b0bc, U+b113, U+b125, U+b141, U+b20c, U+b2d9, U+b2ed, U+b367, U+b369, U+b374, U+b3cb, U+b4ec, U+b611, U+b760, U+b81b, U+b834, U+b8b0, U+b8e1, U+b989, U+b9d1, U+b9e1, U+b9fa, U+ba4d, U+ba78, U+bb35, U+bb54, U+bbf9, U+bc11, U+bcb3, U+bd05, U+bd95, U+bdd4, U+be10, U+bed0, U+bf51, U+c0d8, U+c232, U+c2b7, U+c2eb, U+c378, U+c500, U+c52c, U+c549, U+c568, U+c598, U+c5c9, U+c61b, U+c639, U+c67c, U+c717, U+c78a, U+c80a, U+c90c-c90d, U+c950, U+c9e7, U+cbe4, U+cca9, U+cce4, U+cdb0, U+ce78, U+ce94, U+ce98, U+cf8c, U+d018, U+d034, U+d0f1, U+d1b1, U+d280, U+d2f8, U+d338, U+d380, U+d3b4, U+d610, U+d69f, U+d6fc, U+d758; }
-@font-face { font-family: "Pretendard"; font-weight: 600; font-display: swap; src: url("../assets/fonts/Pretendard-SemiBold.subset.89.woff2") format("woff2"); unicode-range: U+d, U+7c, U+ac10, U+ac15, U+ac74, U+ac80, U+ac83, U+acc4, U+ad11, U+ad50, U+ad6d, U+adfc, U+ae00, U+ae08, U+ae4c, U+b0a8, U+b124, U+b144, U+b178, U+b274, U+b2a5, U+b2e8, U+b2f9, U+b354, U+b370, U+b418, U+b41c, U+b4f1, U+b514, U+b798, U+b808, U+b824-b825, U+b8cc, U+b978, U+b9d0, U+b9e4, U+baa9, U+bb3c, U+bc18, U+bc1c, U+bc30, U+bc84, U+bcf5, U+bcf8, U+bd84, U+be0c, U+be14, U+c0b0, U+c0c9, U+c0dd, U+c124, U+c2dd, U+c2e4, U+c2ec, U+c54c, U+c57c-c57d, U+c591, U+c5c5-c5c6, U+c5ed, U+c608, U+c640, U+c6b8, U+c6d4, U+c784, U+c7ac, U+c800-c801, U+c9c1, U+c9d1, U+cc28, U+cc98, U+cc9c, U+ccad, U+cd5c, U+cd94, U+cd9c, U+cde8, U+ce68, U+cf54, U+d0dc, U+d14c, U+d1a0, U+d1b5, U+d2f0, U+d30c, U+d310, U+d398, U+d45c, U+d50c, U+d53c, U+d560, U+d568, U+d589, U+d604, U+d6c4, U+d788; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.91.woff2") format("woff2"); unicode-range: U+20-22, U+27-2a, U+2c-39, U+3a-3b, U+3f, U+41-4e, U+4f-5d, U+61-7b, U+7d, U+a0-a1, U+ab, U+ad-ae, U+b7, U+bb, U+bf, U+2013-2014, U+201c-201d, U+2122, U+ac00, U+ace0, U+ae30, U+b2e4, U+b85c, U+b9ac, U+c0ac, U+c2a4, U+c2dc, U+c774, U+c778, U+c9c0, U+d558; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.88.woff2") format("woff2"); unicode-range: U+26, U+2b, U+3e, U+40, U+7e, U+ac01, U+ac19, U+ac1d, U+aca0, U+aca9, U+acb0, U+ad8c, U+ae09, U+ae38, U+ae40, U+aed8, U+b09c, U+b0a0, U+b108, U+b204, U+b298, U+b2d8, U+b2eb-b2ec, U+b2f4, U+b313, U+b358, U+b450, U+b4e0, U+b54c, U+b610, U+b780, U+b78c, U+b791, U+b8e8, U+b958, U+b974, U+b984, U+b9b0, U+b9bc-b9bd, U+b9ce, U+ba70, U+bbfc, U+bc0f, U+bc15, U+bc1b, U+bc31, U+bc95, U+bcc0, U+bcc4, U+bd81, U+bd88, U+c0c8, U+c11d, U+c13c, U+c158, U+c18d, U+c1a1, U+c21c, U+c4f0, U+c54a, U+c560, U+c5b8, U+c5c8, U+c5f4, U+c628, U+c62c, U+c678, U+c6cc, U+c808, U+c810, U+c885, U+c88b, U+c900, U+c988, U+c99d, U+c9c8, U+cc3d-cc3e, U+cc45, U+cd08, U+ce20, U+cee4, U+d074, U+d0a4, U+d0dd, U+d2b9, U+d3b8, U+d3c9, U+d488, U+d544, U+d559, U+d56d, U+d588, U+d615, U+d648, U+d655, U+d658, U+d65c; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.86.woff2") format("woff2"); unicode-range: U+3c-3d, U+2026, U+24d2, U+314b, U+ac11, U+acf3, U+ad74, U+ad81, U+adf9, U+ae34, U+af43, U+afb8, U+b05d, U+b07c, U+b110, U+b118, U+b17c, U+b180, U+b18d, U+b192, U+b2cc, U+b355, U+b378, U+b4a4, U+b4ef, U+b78d, U+b799, U+b7a9, U+b7fd, U+b807, U+b80c, U+b839, U+b9b4, U+b9db, U+ba3c, U+bab0, U+bba4, U+bc94, U+be4c, U+c154, U+c1c4, U+c26c, U+c2ac, U+c2ed, U+c4f4, U+c55e, U+c561, U+c571, U+c5b5, U+c5c4, U+c654-c655, U+c695, U+c6e8, U+c6f9, U+c724, U+c751, U+c775, U+c7a0, U+c7c1, U+c874, U+c880, U+c9d5, U+c9f8, U+cabd, U+cc29, U+cc2c, U+cca8, U+ccab, U+ccd0, U+ce21, U+ce35, U+ce7c, U+ce90, U+cee8, U+cef4, U+cfe0, U+d070, U+d0b9, U+d0c1, U+d0c4, U+d0c8, U+d15c, U+d1a1, U+d2c0, U+d300, U+d314, U+d3ed, U+d478, U+d480, U+d48d, U+d508, U+d53d, U+d5e4, U+d611, U+d61c, U+d68d, U+d6a8, U+d798; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.87.woff2") format("woff2"); unicode-range: U+23, U+25, U+5f, U+a9, U+ac08, U+ac78, U+aca8, U+acac, U+ace8, U+ad70, U+adc0, U+addc, U+b137, U+b140, U+b208, U+b290, U+b2f5, U+b3c5, U+b3cc, U+b420, U+b429, U+b529, U+b530, U+b77d, U+b79c, U+b7a8, U+b7c9, U+b7f0, U+b7fc, U+b828, U+b860, U+b9ad, U+b9c1, U+b9c9, U+b9dd-b9de, U+b9e8, U+ba38-ba39, U+babb, U+bc00, U+bc8c, U+bca0, U+bca4, U+bcd1, U+bcfc, U+bd09, U+bdf0, U+be60, U+c0ad, U+c0b4, U+c0bc, U+c190, U+c1fc, U+c220, U+c288, U+c2b9, U+c2f6, U+c528, U+c545, U+c558, U+c5bc, U+c5d4, U+c600, U+c644, U+c6c0, U+c6c3, U+c721, U+c798, U+c7a1, U+c811, U+c838, U+c871, U+c904, U+c990, U+c9dc, U+cc38, U+cc44, U+cca0, U+cd1d, U+cd95, U+cda9, U+ce5c, U+cf00, U+cf58, U+d150, U+d22c, U+d305, U+d328, U+d37c, U+d3f0, U+d551, U+d5a5, U+d5c8, U+d5d8, U+d63c, U+d64d, U+d669, U+d734, U+d76c; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.81.woff2") format("woff2"); unicode-range: U+24, U+60, U+3b9, U+3bb, U+3bd, U+2191, U+2606, U+300c-300d, U+3131, U+3134, U+3139, U+3141-3142, U+3148, U+3161, U+3163, U+321c, U+4eba, U+5317, U+ac31, U+ac77, U+ac9f, U+acb9, U+acf0-acf1, U+acfd, U+ad73, U+af3d, U+b00c, U+b04a, U+b057, U+b0c4, U+b188, U+b1cc, U+b214, U+b2db, U+b2ee, U+b304, U+b4ed, U+b518, U+b5bc, U+b625, U+b69c-b69d, U+b7ac, U+b801, U+b86c, U+b959, U+b95c, U+b985, U+ba48, U+bb58, U+bc0c, U+bc38, U+bc85, U+bc9a, U+bf40, U+c068, U+c0bd, U+c0cc, U+c12f, U+c149, U+c1e0, U+c22b, U+c22d, U+c250, U+c2fc, U+c300, U+c313, U+c370, U+c3d8, U+c557, U+c580, U+c5e3, U+c62e, U+c634, U+c6f0, U+c74d, U+c783, U+c78e, U+c796, U+c7bc, U+c92c, U+ca4c, U+cc1c, U+cc54, U+cc59, U+ce04, U+cf30, U+cfc4, U+d140, U+d321, U+d38c, U+d399, U+d54f, U+d587, U+d5d0, U+d6e8, U+d770; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.83.woff2") format("woff2"); unicode-range: U+e7, U+2022, U+203b, U+25c0, U+2605, U+2661, U+3147, U+318d, U+672c, U+8a9e, U+acaa, U+acbc, U+ad1c, U+ae4a, U+ae5c, U+b044, U+b054, U+b0c8-b0c9, U+b2a6, U+b2d0, U+b35c, U+b364, U+b428, U+b454, U+b465, U+b4b7, U+b4e3, U+b51c, U+b5a1, U+b784, U+b790, U+b7ab, U+b7f4, U+b82c, U+b835, U+b8e9, U+b8f8, U+b9d8, U+b9f9, U+ba5c, U+ba64, U+babd, U+bb18, U+bb3b, U+bbff, U+bc0d, U+bc45, U+bc97, U+bcbc, U+be45, U+be75, U+be7c, U+bfcc, U+c0b6, U+c0f7, U+c14b, U+c2b4, U+c30d, U+c4f8, U+c5bb, U+c5d1, U+c5e0, U+c5ee, U+c5fd, U+c606, U+c6c5, U+c6e0, U+c708, U+c81d, U+c820, U+c824, U+c878, U+c918, U+c96c, U+c9e4, U+c9f1, U+cc2e, U+cd09, U+cea1, U+cef5, U+cef7, U+cf64, U+cf69, U+cfe8, U+d035, U+d0ac, U+d230, U+d234, U+d2f4, U+d31d, U+d575, U+d578, U+d608, U+d614, U+d718, U+d751, U+d761, U+d78c, U+d790; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.85.woff2") format("woff2"); unicode-range: U+5e, U+25b2, U+25b6, U+314e, U+ac24, U+ace1, U+ace4, U+ae68, U+af2d, U+b0d0, U+b0e5, U+b150, U+b155, U+b193, U+b2c9, U+b2dd, U+b3c8, U+b3fc, U+b410, U+b458, U+b4dd, U+b5a0, U+b5a4, U+b5bb, U+b7b5, U+b838, U+b840, U+b86f, U+b8f9, U+b960, U+b9e5, U+bab8, U+bb50, U+bc1d, U+bc24-bc25, U+bca8, U+bcbd, U+bd04, U+bd10, U+bd24, U+be48, U+be5b, U+be68, U+c05c, U+c12c, U+c140, U+c15c, U+c168, U+c194, U+c219, U+c27d, U+c2a8, U+c2f1, U+c2f8, U+c368, U+c554-c555, U+c559, U+c564, U+c5d8, U+c5fc, U+c625, U+c65c, U+c6b1, U+c728, U+c794, U+c84c, U+c88c, U+c8e0, U+c8fd, U+c998, U+c9dd, U+cc0d, U+cc30, U+ceec, U+cf13, U+cf1c, U+cf5c, U+d050, U+d07c, U+d0a8, U+d134, U+d138, U+d154, U+d1f4, U+d2bc, U+d329, U+d32c, U+d3d0, U+d3f4, U+d3fc, U+d56b, U+d5cc, U+d600-d601, U+d639, U+d6c8, U+d754, U+d765; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.71.woff2") format("woff2"); unicode-range: U+81-82, U+84, U+a2-a5, U+a7-a8, U+aa, U+ac, U+b1-b3, U+b6, U+b8-ba, U+bc-be, U+c0, U+c2, U+c6-cb, U+ce-d0, U+d4, U+d8-d9, U+db-dc, U+de-df, U+e6, U+eb, U+ee-f0, U+f4, U+f7-f9, U+fb, U+fe-ff, U+111, U+126-127, U+132-133, U+138, U+13f-142, U+149-14b, U+152-153, U+166-167, U+2bc, U+2c7, U+2d0, U+2d8-2d9, U+2db-2dd, U+391-394, U+396-3a1, U+3a3-3a9, U+3b2-3b6, U+3b8, U+3bc, U+3be-3c1, U+3c3-3c9, U+2010, U+2015-2016, U+2018-2019, U+201b, U+201f-2021, U+2025, U+2030, U+2033-2036, U+203c, U+203e, U+2042, U+2074, U+207a-207f, U+2081-2084, U+2109, U+2113, U+2116, U+2121, U+2126, U+212b, U+2153-2154; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.78.woff2") format("woff2"); unicode-range: U+2039-203a, U+223c, U+25b3, U+25b7, U+25bd, U+25cf, U+266a, U+3002, U+300b, U+304b, U+3057, U+305f, U+306a-306b, U+307e, U+308a-308b, U+3093, U+30a2, U+30af, U+30b9, U+30c3, U+30c8, U+30e9-30eb, U+33a1, U+4e00, U+524d, U+5357, U+5b50, U+7121, U+884c, U+9751, U+ac94, U+aebe, U+aecd, U+af08, U+af41, U+af49, U+b010, U+b053, U+b109, U+b11b, U+b128, U+b154, U+b291, U+b2e6, U+b301, U+b385, U+b525, U+b5b4, U+b729, U+b72f, U+b738, U+b7ff, U+b837, U+b975, U+ba67, U+bb47, U+bc1f, U+bd90, U+bfd4, U+c27c, U+c324, U+c379, U+c3e0, U+c465, U+c53b, U+c58c, U+c610, U+c653, U+c6cd, U+c813, U+c82f, U+c999, U+c9e0, U+cac4, U+cad3, U+cbd4, U+cc10, U+cc22, U+ccb8, U+ccbc, U+cda5, U+ce84, U+cea3, U+cf67, U+cfe1, U+d241, U+d30d, U+d31c, U+d391, U+d401, U+d479, U+d5c9, U+d5db, U+d649, U+d6d4; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.82.woff2") format("woff2"); unicode-range: U+d7, U+ea, U+fc, U+2192, U+25bc, U+3000, U+3137, U+3145, U+315c, U+7f8e, U+ac13, U+ac71, U+ac90, U+acb8, U+ace7, U+ad7f, U+ae50, U+aef4, U+af34, U+afbc, U+b048, U+b09a, U+b0ad, U+b0bc, U+b113, U+b125, U+b141, U+b20c, U+b2d9, U+b2ed, U+b367, U+b369, U+b374, U+b3cb, U+b4ec, U+b611, U+b760, U+b81b, U+b834, U+b8b0, U+b8e1, U+b989, U+b9d1, U+b9e1, U+b9fa, U+ba4d, U+ba78, U+bb35, U+bb54, U+bbf9, U+bc11, U+bcb3, U+bd05, U+bd95, U+bdd4, U+be10, U+bed0, U+bf51, U+c0d8, U+c232, U+c2b7, U+c2eb, U+c378, U+c500, U+c52c, U+c549, U+c568, U+c598, U+c5c9, U+c61b, U+c639, U+c67c, U+c717, U+c78a, U+c80a, U+c90c-c90d, U+c950, U+c9e7, U+cbe4, U+cca9, U+cce4, U+cdb0, U+ce78, U+ce94, U+ce98, U+cf8c, U+d018, U+d034, U+d0f1, U+d1b1, U+d280, U+d2f8, U+d338, U+d380, U+d3b4, U+d610, U+d69f, U+d6fc, U+d758; }
-@font-face { font-family: "Pretendard"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Pretendard-ExtraBold.subset.89.woff2") format("woff2"); unicode-range: U+d, U+7c, U+ac10, U+ac15, U+ac74, U+ac80, U+ac83, U+acc4, U+ad11, U+ad50, U+ad6d, U+adfc, U+ae00, U+ae08, U+ae4c, U+b0a8, U+b124, U+b144, U+b178, U+b274, U+b2a5, U+b2e8, U+b2f9, U+b354, U+b370, U+b418, U+b41c, U+b4f1, U+b514, U+b798, U+b808, U+b824-b825, U+b8cc, U+b978, U+b9d0, U+b9e4, U+baa9, U+bb3c, U+bc18, U+bc1c, U+bc30, U+bc84, U+bcf5, U+bcf8, U+bd84, U+be0c, U+be14, U+c0b0, U+c0c9, U+c0dd, U+c124, U+c2dd, U+c2e4, U+c2ec, U+c54c, U+c57c-c57d, U+c591, U+c5c5-c5c6, U+c5ed, U+c608, U+c640, U+c6b8, U+c6d4, U+c784, U+c7ac, U+c800-c801, U+c9c1, U+c9d1, U+cc28, U+cc98, U+cc9c, U+ccad, U+cd5c, U+cd94, U+cd9c, U+cde8, U+ce68, U+cf54, U+d0dc, U+d14c, U+d1a0, U+d1b5, U+d2f0, U+d30c, U+d310, U+d398, U+d45c, U+d50c, U+d53c, U+d560, U+d568, U+d589, U+d604, U+d6c4, U+d788; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.91.woff2") format("woff2"); unicode-range: U+20-22, U+27-2a, U+2c-39, U+3a-3b, U+3f, U+41-4e, U+4f-5d, U+61-7b, U+7d, U+a0-a1, U+ab, U+ad-ae, U+b7, U+bb, U+bf, U+2013-2014, U+201c-201d, U+2122, U+ac00, U+ace0, U+ae30, U+b2e4, U+b85c, U+b9ac, U+c0ac, U+c2a4, U+c2dc, U+c774, U+c778, U+c9c0, U+d558; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.88.woff2") format("woff2"); unicode-range: U+26, U+2b, U+3e, U+40, U+7e, U+ac01, U+ac19, U+ac1d, U+aca0, U+aca9, U+acb0, U+ad8c, U+ae09, U+ae38, U+ae40, U+aed8, U+b09c, U+b0a0, U+b108, U+b204, U+b298, U+b2d8, U+b2eb-b2ec, U+b2f4, U+b313, U+b358, U+b450, U+b4e0, U+b54c, U+b610, U+b780, U+b78c, U+b791, U+b8e8, U+b958, U+b974, U+b984, U+b9b0, U+b9bc-b9bd, U+b9ce, U+ba70, U+bbfc, U+bc0f, U+bc15, U+bc1b, U+bc31, U+bc95, U+bcc0, U+bcc4, U+bd81, U+bd88, U+c0c8, U+c11d, U+c13c, U+c158, U+c18d, U+c1a1, U+c21c, U+c4f0, U+c54a, U+c560, U+c5b8, U+c5c8, U+c5f4, U+c628, U+c62c, U+c678, U+c6cc, U+c808, U+c810, U+c885, U+c88b, U+c900, U+c988, U+c99d, U+c9c8, U+cc3d-cc3e, U+cc45, U+cd08, U+ce20, U+cee4, U+d074, U+d0a4, U+d0dd, U+d2b9, U+d3b8, U+d3c9, U+d488, U+d544, U+d559, U+d56d, U+d588, U+d615, U+d648, U+d655, U+d658, U+d65c; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.86.woff2") format("woff2"); unicode-range: U+3c-3d, U+2026, U+24d2, U+314b, U+ac11, U+acf3, U+ad74, U+ad81, U+adf9, U+ae34, U+af43, U+afb8, U+b05d, U+b07c, U+b110, U+b118, U+b17c, U+b180, U+b18d, U+b192, U+b2cc, U+b355, U+b378, U+b4a4, U+b4ef, U+b78d, U+b799, U+b7a9, U+b7fd, U+b807, U+b80c, U+b839, U+b9b4, U+b9db, U+ba3c, U+bab0, U+bba4, U+bc94, U+be4c, U+c154, U+c1c4, U+c26c, U+c2ac, U+c2ed, U+c4f4, U+c55e, U+c561, U+c571, U+c5b5, U+c5c4, U+c654-c655, U+c695, U+c6e8, U+c6f9, U+c724, U+c751, U+c775, U+c7a0, U+c7c1, U+c874, U+c880, U+c9d5, U+c9f8, U+cabd, U+cc29, U+cc2c, U+cca8, U+ccab, U+ccd0, U+ce21, U+ce35, U+ce7c, U+ce90, U+cee8, U+cef4, U+cfe0, U+d070, U+d0b9, U+d0c1, U+d0c4, U+d0c8, U+d15c, U+d1a1, U+d2c0, U+d300, U+d314, U+d3ed, U+d478, U+d480, U+d48d, U+d508, U+d53d, U+d5e4, U+d611, U+d61c, U+d68d, U+d6a8, U+d798; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.87.woff2") format("woff2"); unicode-range: U+23, U+25, U+5f, U+a9, U+ac08, U+ac78, U+aca8, U+acac, U+ace8, U+ad70, U+adc0, U+addc, U+b137, U+b140, U+b208, U+b290, U+b2f5, U+b3c5, U+b3cc, U+b420, U+b429, U+b529, U+b530, U+b77d, U+b79c, U+b7a8, U+b7c9, U+b7f0, U+b7fc, U+b828, U+b860, U+b9ad, U+b9c1, U+b9c9, U+b9dd-b9de, U+b9e8, U+ba38-ba39, U+babb, U+bc00, U+bc8c, U+bca0, U+bca4, U+bcd1, U+bcfc, U+bd09, U+bdf0, U+be60, U+c0ad, U+c0b4, U+c0bc, U+c190, U+c1fc, U+c220, U+c288, U+c2b9, U+c2f6, U+c528, U+c545, U+c558, U+c5bc, U+c5d4, U+c600, U+c644, U+c6c0, U+c6c3, U+c721, U+c798, U+c7a1, U+c811, U+c838, U+c871, U+c904, U+c990, U+c9dc, U+cc38, U+cc44, U+cca0, U+cd1d, U+cd95, U+cda9, U+ce5c, U+cf00, U+cf58, U+d150, U+d22c, U+d305, U+d328, U+d37c, U+d3f0, U+d551, U+d5a5, U+d5c8, U+d5d8, U+d63c, U+d64d, U+d669, U+d734, U+d76c; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.81.woff2") format("woff2"); unicode-range: U+24, U+60, U+3b9, U+3bb, U+3bd, U+2191, U+2606, U+300c-300d, U+3131, U+3134, U+3139, U+3141-3142, U+3148, U+3161, U+3163, U+321c, U+4eba, U+5317, U+ac31, U+ac77, U+ac9f, U+acb9, U+acf0-acf1, U+acfd, U+ad73, U+af3d, U+b00c, U+b04a, U+b057, U+b0c4, U+b188, U+b1cc, U+b214, U+b2db, U+b2ee, U+b304, U+b4ed, U+b518, U+b5bc, U+b625, U+b69c-b69d, U+b7ac, U+b801, U+b86c, U+b959, U+b95c, U+b985, U+ba48, U+bb58, U+bc0c, U+bc38, U+bc85, U+bc9a, U+bf40, U+c068, U+c0bd, U+c0cc, U+c12f, U+c149, U+c1e0, U+c22b, U+c22d, U+c250, U+c2fc, U+c300, U+c313, U+c370, U+c3d8, U+c557, U+c580, U+c5e3, U+c62e, U+c634, U+c6f0, U+c74d, U+c783, U+c78e, U+c796, U+c7bc, U+c92c, U+ca4c, U+cc1c, U+cc54, U+cc59, U+ce04, U+cf30, U+cfc4, U+d140, U+d321, U+d38c, U+d399, U+d54f, U+d587, U+d5d0, U+d6e8, U+d770; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.83.woff2") format("woff2"); unicode-range: U+e7, U+2022, U+203b, U+25c0, U+2605, U+2661, U+3147, U+318d, U+672c, U+8a9e, U+acaa, U+acbc, U+ad1c, U+ae4a, U+ae5c, U+b044, U+b054, U+b0c8-b0c9, U+b2a6, U+b2d0, U+b35c, U+b364, U+b428, U+b454, U+b465, U+b4b7, U+b4e3, U+b51c, U+b5a1, U+b784, U+b790, U+b7ab, U+b7f4, U+b82c, U+b835, U+b8e9, U+b8f8, U+b9d8, U+b9f9, U+ba5c, U+ba64, U+babd, U+bb18, U+bb3b, U+bbff, U+bc0d, U+bc45, U+bc97, U+bcbc, U+be45, U+be75, U+be7c, U+bfcc, U+c0b6, U+c0f7, U+c14b, U+c2b4, U+c30d, U+c4f8, U+c5bb, U+c5d1, U+c5e0, U+c5ee, U+c5fd, U+c606, U+c6c5, U+c6e0, U+c708, U+c81d, U+c820, U+c824, U+c878, U+c918, U+c96c, U+c9e4, U+c9f1, U+cc2e, U+cd09, U+cea1, U+cef5, U+cef7, U+cf64, U+cf69, U+cfe8, U+d035, U+d0ac, U+d230, U+d234, U+d2f4, U+d31d, U+d575, U+d578, U+d608, U+d614, U+d718, U+d751, U+d761, U+d78c, U+d790; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.85.woff2") format("woff2"); unicode-range: U+5e, U+25b2, U+25b6, U+314e, U+ac24, U+ace1, U+ace4, U+ae68, U+af2d, U+b0d0, U+b0e5, U+b150, U+b155, U+b193, U+b2c9, U+b2dd, U+b3c8, U+b3fc, U+b410, U+b458, U+b4dd, U+b5a0, U+b5a4, U+b5bb, U+b7b5, U+b838, U+b840, U+b86f, U+b8f9, U+b960, U+b9e5, U+bab8, U+bb50, U+bc1d, U+bc24-bc25, U+bca8, U+bcbd, U+bd04, U+bd10, U+bd24, U+be48, U+be5b, U+be68, U+c05c, U+c12c, U+c140, U+c15c, U+c168, U+c194, U+c219, U+c27d, U+c2a8, U+c2f1, U+c2f8, U+c368, U+c554-c555, U+c559, U+c564, U+c5d8, U+c5fc, U+c625, U+c65c, U+c6b1, U+c728, U+c794, U+c84c, U+c88c, U+c8e0, U+c8fd, U+c998, U+c9dd, U+cc0d, U+cc30, U+ceec, U+cf13, U+cf1c, U+cf5c, U+d050, U+d07c, U+d0a8, U+d134, U+d138, U+d154, U+d1f4, U+d2bc, U+d329, U+d32c, U+d3d0, U+d3f4, U+d3fc, U+d56b, U+d5cc, U+d600-d601, U+d639, U+d6c8, U+d754, U+d765; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.71.woff2") format("woff2"); unicode-range: U+81-82, U+84, U+a2-a5, U+a7-a8, U+aa, U+ac, U+b1-b3, U+b6, U+b8-ba, U+bc-be, U+c0, U+c2, U+c6-cb, U+ce-d0, U+d4, U+d8-d9, U+db-dc, U+de-df, U+e6, U+eb, U+ee-f0, U+f4, U+f7-f9, U+fb, U+fe-ff, U+111, U+126-127, U+132-133, U+138, U+13f-142, U+149-14b, U+152-153, U+166-167, U+2bc, U+2c7, U+2d0, U+2d8-2d9, U+2db-2dd, U+391-394, U+396-3a1, U+3a3-3a9, U+3b2-3b6, U+3b8, U+3bc, U+3be-3c1, U+3c3-3c9, U+2010, U+2015-2016, U+2018-2019, U+201b, U+201f-2021, U+2025, U+2030, U+2033-2036, U+203c, U+203e, U+2042, U+2074, U+207a-207f, U+2081-2084, U+2109, U+2113, U+2116, U+2121, U+2126, U+212b, U+2153-2154; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.78.woff2") format("woff2"); unicode-range: U+2039-203a, U+223c, U+25b3, U+25b7, U+25bd, U+25cf, U+266a, U+3002, U+300b, U+304b, U+3057, U+305f, U+306a-306b, U+307e, U+308a-308b, U+3093, U+30a2, U+30af, U+30b9, U+30c3, U+30c8, U+30e9-30eb, U+33a1, U+4e00, U+524d, U+5357, U+5b50, U+7121, U+884c, U+9751, U+ac94, U+aebe, U+aecd, U+af08, U+af41, U+af49, U+b010, U+b053, U+b109, U+b11b, U+b128, U+b154, U+b291, U+b2e6, U+b301, U+b385, U+b525, U+b5b4, U+b729, U+b72f, U+b738, U+b7ff, U+b837, U+b975, U+ba67, U+bb47, U+bc1f, U+bd90, U+bfd4, U+c27c, U+c324, U+c379, U+c3e0, U+c465, U+c53b, U+c58c, U+c610, U+c653, U+c6cd, U+c813, U+c82f, U+c999, U+c9e0, U+cac4, U+cad3, U+cbd4, U+cc10, U+cc22, U+ccb8, U+ccbc, U+cda5, U+ce84, U+cea3, U+cf67, U+cfe1, U+d241, U+d30d, U+d31c, U+d391, U+d401, U+d479, U+d5c9, U+d5db, U+d649, U+d6d4; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.82.woff2") format("woff2"); unicode-range: U+d7, U+ea, U+fc, U+2192, U+25bc, U+3000, U+3137, U+3145, U+315c, U+7f8e, U+ac13, U+ac71, U+ac90, U+acb8, U+ace7, U+ad7f, U+ae50, U+aef4, U+af34, U+afbc, U+b048, U+b09a, U+b0ad, U+b0bc, U+b113, U+b125, U+b141, U+b20c, U+b2d9, U+b2ed, U+b367, U+b369, U+b374, U+b3cb, U+b4ec, U+b611, U+b760, U+b81b, U+b834, U+b8b0, U+b8e1, U+b989, U+b9d1, U+b9e1, U+b9fa, U+ba4d, U+ba78, U+bb35, U+bb54, U+bbf9, U+bc11, U+bcb3, U+bd05, U+bd95, U+bdd4, U+be10, U+bed0, U+bf51, U+c0d8, U+c232, U+c2b7, U+c2eb, U+c378, U+c500, U+c52c, U+c549, U+c568, U+c598, U+c5c9, U+c61b, U+c639, U+c67c, U+c717, U+c78a, U+c80a, U+c90c-c90d, U+c950, U+c9e7, U+cbe4, U+cca9, U+cce4, U+cdb0, U+ce78, U+ce94, U+ce98, U+cf8c, U+d018, U+d034, U+d0f1, U+d1b1, U+d280, U+d2f8, U+d338, U+d380, U+d3b4, U+d610, U+d69f, U+d6fc, U+d758; }
-@font-face { font-family: "Pretendard"; font-weight: 900; font-display: swap; src: url("../assets/fonts/Pretendard-Black.subset.89.woff2") format("woff2"); unicode-range: U+d, U+7c, U+ac10, U+ac15, U+ac74, U+ac80, U+ac83, U+acc4, U+ad11, U+ad50, U+ad6d, U+adfc, U+ae00, U+ae08, U+ae4c, U+b0a8, U+b124, U+b144, U+b178, U+b274, U+b2a5, U+b2e8, U+b2f9, U+b354, U+b370, U+b418, U+b41c, U+b4f1, U+b514, U+b798, U+b808, U+b824-b825, U+b8cc, U+b978, U+b9d0, U+b9e4, U+baa9, U+bb3c, U+bc18, U+bc1c, U+bc30, U+bc84, U+bcf5, U+bcf8, U+bd84, U+be0c, U+be14, U+c0b0, U+c0c9, U+c0dd, U+c124, U+c2dd, U+c2e4, U+c2ec, U+c54c, U+c57c-c57d, U+c591, U+c5c5-c5c6, U+c5ed, U+c608, U+c640, U+c6b8, U+c6d4, U+c784, U+c7ac, U+c800-c801, U+c9c1, U+c9d1, U+cc28, U+cc98, U+cc9c, U+ccad, U+cd5c, U+cd94, U+cd9c, U+cde8, U+ce68, U+cf54, U+d0dc, U+d14c, U+d1a0, U+d1b5, U+d2f0, U+d30c, U+d310, U+d398, U+d45c, U+d50c, U+d53c, U+d560, U+d568, U+d589, U+d604, U+d6c4, U+d788; }
-:root {
-  --a: var(--accent, #ff7ab8);
-  --a2: var(--accent2, #7aa8ff);
-  --r: var(--radius, 18px);
-  --glass: rgba(18, 20, 40, .56);
-  --rim: rgba(255, 255, 255, .22);
-  --sat: env(safe-area-inset-top, 0px);
-  --sar: env(safe-area-inset-right, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px);
-}
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d1a; color: #fff; font-family: "Pretendard", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Pretendard", sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
-canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui .uic { pointer-events: none; }
 [hidden] { display: none !important; }
-button { font: inherit; color: inherit; }
 
-/* ---------- glass ---------- */
-.glass { background: #171b30; border: 2px solid rgba(255,255,255,.18); border-radius: var(--r); box-shadow: 0 6px 0 rgba(0,0,0,.28); }
-.btn { appearance: none; border: 1px solid var(--rim); background: rgba(255,255,255,.12); color: #fff; padding: 12px 22px; border-radius: 999px; font-weight: 700; letter-spacing: .04em; cursor: pointer; transition: transform .12s, background .15s; min-height: 44px; }
-.btn:hover { background: rgba(255,255,255,.2); }
-.btn:active { transform: scale(.96); }
-.btn.primary { background: var(--a); border-color: transparent; color: #1a1020; text-shadow: none; box-shadow: 0 4px 0 rgba(0,0,0,.3); }
-.btn.small { padding: 8px 14px; min-height: 36px; font-size: 13px; }
+/* bootstrap scene: Unity's default text on a near-black screen */
+#boot { position: fixed; inset: 0; z-index: 100; background: #0d0d0d; color: #fff; font: bold 15px/1.25 "Liberation Sans", Arial, Helvetica, sans-serif; text-align: center; }
+#boot p { position: absolute; left: 0; right: 0; top: 47.5%; margin: 0; transform: translateY(-50%); }
+#boot #tap { top: 56%; font-weight: normal; opacity: .75; }
 
-/* ---------- screens ---------- */
-#screen { position: fixed; inset: 0; pointer-events: none; }
-#screen > * { pointer-events: auto; }
-.scr { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(14px + var(--sat)) calc(16px + var(--sar)) calc(14px + var(--sab)) calc(16px + var(--sal)); gap: 12px; animation: fadein .25s ease; }
-@keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.scr h1 { margin: 0; font-size: clamp(22px, 5vw, 40px); letter-spacing: .02em; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
-.scr h2 { margin: 0; font-size: clamp(16px, 3.4vw, 22px); text-shadow: 0 2px 12px rgba(0,0,0,.6); }
-.scr .top { display: flex; align-items: center; gap: 12px; padding-left: 0; }
-.scr .top .grow { flex: 1; }
-.scr.title { align-items: center; justify-content: center; text-align: center; background: rgba(8,10,24,.72); }
-.title .logo { font-size: clamp(30px, 8vw, 72px); font-weight: 900; line-height: 1; letter-spacing: -.01em; color: var(--a); text-shadow: 0 4px 0 rgba(0,0,0,.45); }
-.title .sub { opacity: .85; margin-top: 6px; font-size: clamp(12px, 2.6vw, 16px); letter-spacing: .3em; text-transform: uppercase; }
-.title .row { display: flex; gap: 12px; margin-top: 26px; flex-wrap: wrap; justify-content: center; }
-.title .hint { margin-top: 22px; opacity: .65; font-size: 13px; max-width: 520px; line-height: 1.5; }
-.title .load { margin: 24px auto 0; width: min(320px, 70vw); height: 8px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
-.title .load i { display: block; height: 100%; width: 0; background: var(--a); transition: width .2s; }
+/* loading scene */
+#loadtxt { position: fixed; left: 0; right: 0; top: calc(50% + 155px * var(--k, 1)); z-index: 20; transform: translateY(-50%); text-align: center; pointer-events: none;
+  font-family: Alphakind, sans-serif; font-size: calc(104px * var(--k, 1)); color: #fff; -webkit-text-stroke: calc(7px * var(--k, 1)) #000; paint-order: stroke fill; letter-spacing: .01em; }
 
-/* character select */
-.chars { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; overflow-y: auto; padding: 10px; max-height: 100%; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
-.chip { position: relative; padding: 6px 4px 8px; border-radius: 16px; border: 2px solid transparent; background: rgba(255,255,255,.08); text-align: center; cursor: pointer; transition: transform .12s, border-color .15s, background .15s; }
-.chip img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; pointer-events: none; }
-.chip span { display: block; font-size: 11px; font-weight: 700; margin-top: 2px; line-height: 1.15; }
-.chip:hover { background: rgba(255,255,255,.16); }
-.chip.sel { border-color: var(--a); background: rgba(255,255,255,.2); transform: scale(1.04); box-shadow: 0 0 22px rgba(255,255,255,.2); }
-.charsel { flex: 1; min-height: 0; display: flex; gap: 12px; }
-.charsel .side { width: min(46%, 520px); display: flex; flex-direction: column; min-height: 0; }
-.charsel .stage { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 6px; pointer-events: none; }
-.charsel .stage .name { font-size: clamp(20px, 4vw, 34px); font-weight: 800; text-shadow: 0 2px 16px rgba(0,0,0,.7); }
-.charsel .stage .tag { opacity: .8; font-size: 13px; }
-.foot { display: flex; gap: 10px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
-.foot .grow { flex: 1; }
-
-/* track select */
-.tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; overflow-y: auto; padding: 4px; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
-.tcard { border-radius: 18px; overflow: hidden; border: 2px solid transparent; background: rgba(18,20,40,.62); cursor: pointer; transition: transform .12s, border-color .15s; text-align: left; padding: 0; }
-.tcard img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; }
-.tcard .b { padding: 10px 12px 12px; }
-.tcard h3 { margin: 0 0 2px; font-size: 16px; }
-.tcard p { margin: 0; font-size: 12px; opacity: .75; line-height: 1.35; min-height: 32px; }
-.tcard .meta { display: flex; justify-content: space-between; font-size: 11px; margin-top: 8px; opacity: .9; font-weight: 700; }
-.tcard.sel { border-color: var(--a); transform: translateY(-3px); box-shadow: 0 10px 34px rgba(0,0,0,.5); }
-.seg { flex: none; display: inline-flex; border-radius: 999px; background: rgba(255,255,255,.1); border: 1px solid var(--rim); overflow: hidden; }
-.seg button { white-space: nowrap; appearance: none; background: none; border: 0; padding: 8px 14px; font-weight: 700; font-size: 13px; cursor: pointer; min-height: 36px; }
-.seg button.on { background: var(--a); color: #1a1020; }
-.opts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-.opts label { font-size: 12px; opacity: .8; display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .1em; }
-
-/* panels */
-.panel { margin: auto; padding: 20px 22px; width: min(520px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y; }
-.panel h2 { margin-bottom: 12px; }
-.row2 { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.1); }
-.row2:first-of-type { border-top: 0; }
-.row2 small { display: block; opacity: .65; font-size: 12px; margin-top: 2px; }
-.row2 input[type=range] { width: 150px; accent-color: var(--a); }
-.sw { position: relative; width: 50px; height: 30px; border-radius: 99px; background: rgba(255,255,255,.2); border: 0; cursor: pointer; flex: none; transition: background .2s; }
-.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
-.sw.on { background: var(--a); }
-.sw.on::after { transform: translateX(20px); }
-.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-
-/* results */
-.results { width: min(560px, 100%); margin: auto; padding: 18px 20px; max-height: 100%; overflow-y: auto; touch-action: pan-y; }
-.results table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-variant-numeric: tabular-nums; }
-.results td { padding: 7px 8px; border-top: 1px solid rgba(255,255,255,.1); font-size: 14px; }
-.results tr.me td { background: rgba(255,255,255,.14); font-weight: 800; }
-.results td.r { width: 36px; text-align: center; font-weight: 800; }
-.results td.t { text-align: right; opacity: .9; }
-.results .foot { position: sticky; bottom: -6px; padding: 8px 0 2px; background: #171b30; flex-wrap: nowrap; }
-.results .big { font-size: clamp(28px, 7vw, 46px); font-weight: 900; margin: 0; color: var(--a); }
-
-/* ---------- HUD ---------- */
-/* layout: position/lap top-left, item top-centre, pause+time+minimap top-right,
-   N2O gauge + speed together in one block (bottom-right on desktop, bottom-centre between the thumbs on touch) */
-#hud { position: fixed; inset: 0; pointer-events: none; }
-#hud > * { position: absolute; }
-.hud-tl { top: calc(8px + var(--sat)); left: calc(12px + var(--sal)); display: flex; flex-direction: column; gap: 0; }
-@media (pointer: coarse) { .hud-tl { left: calc(64px + var(--sal)); } }  /* the launcher's menu button lives in the top-left corner */
-.pos { font-size: clamp(32px, 6.4vw, 54px); line-height: 1; text-shadow: 0 3px 0 rgba(0,0,0,.55); }
-.pos small { font-size: .45em; opacity: .85; margin-left: 2px; }
-.lap { font-size: clamp(13px, 2.4vw, 18px); text-shadow: 0 2px 0 rgba(0,0,0,.7); }
-.hud-tr { top: calc(8px + var(--sat)); right: calc(12px + var(--sar)); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.trow { display: flex; align-items: center; gap: 8px; }
-.time { font-size: clamp(18px, 3.4vw, 28px); font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0,0,0,.7); }
-.best { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 #000; min-height: 14px; }
-#mini { width: clamp(84px, 17vw, 150px); height: auto; aspect-ratio: 1; border-radius: 10px; background: rgba(15,18,34,.6); }
-.pausebtn { display: none; pointer-events: auto; width: 36px; height: 36px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(18,20,40,.6); font-size: 11px; cursor: pointer; padding: 0; flex: none; }
-@media (pointer: coarse) { .pausebtn { display: block; } }
-.item { top: calc(8px + var(--sat)); left: 50%; transform: translateX(-50%); width: clamp(54px, 9vw, 76px); aspect-ratio: 1; border-radius: 14px; background: rgba(15,18,34,.78); border: 3px solid rgba(255,255,255,.35); display: grid; place-items: center; pointer-events: auto; padding: 0; cursor: pointer; }
-.item.has { border-color: #fff; animation: pulse 1s infinite; }
-@keyframes pulse { 50% { transform: translateX(-50%) scale(1.07); } }
-.item img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; }
-
-.meter { right: calc(16px + var(--sar)); bottom: calc(12px + var(--sab)); display: flex; flex-direction: column; align-items: flex-end; gap: 0; }
-.speed { text-shadow: 0 3px 0 rgba(0,0,0,.6); line-height: 1; }
-.speed b { font-size: clamp(30px, 5.4vw, 50px); }
-.speed small { margin-left: 4px; opacity: .85; font-size: clamp(11px, 1.8vw, 15px); }
-@media (pointer: coarse) {
-  .meter { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(10px + var(--sab)); align-items: center; }
-}
-@media (pointer: coarse) and (orientation: portrait) { .meter { bottom: calc(176px + var(--sab)); } }
-
-/* the N2O button icon: a flickering pink-purple flame */
-.fire { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 95%; animation: fire .14s ease-in-out infinite alternate; filter: drop-shadow(0 0 3px rgba(255,90,230,.8)); }
-.fire .f1 { fill: #d667ff; } .fire .f2 { fill: #ff58d0; } .fire .f3 { fill: #fff4b8; }
-@keyframes fire { from { transform: scale(.94, .9) skewX(-3deg); } to { transform: scale(1.04, 1.06) skewX(3deg); } }
-/* pink speed streaks from the screen edges while N2O burns */
-.rush { inset: 0; opacity: 0; transition: opacity .25s; pointer-events: none;
-  background: repeating-conic-gradient(from 0deg at 50% 58%, transparent 0deg 3.2deg, rgba(255,150,250,.32) 3.2deg 3.5deg, transparent 3.5deg 7.1deg, rgba(190,110,255,.26) 7.1deg 7.3deg);
-  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 58%, transparent 45%, #000 100%); mask-image: radial-gradient(ellipse 70% 62% at 50% 58%, transparent 45%, #000 100%); }
-#hud.burn .rush { opacity: 1; animation: rush .09s steps(2) infinite; }
-@keyframes rush { 50% { transform: rotate(1.4deg) scale(1.03); } }
-
-.msg { left: 0; right: 0; top: 30%; text-align: center; font-size: clamp(44px, 14vw, 120px); text-shadow: 0 5px 0 rgba(0,0,0,.5); pointer-events: none; }
-.msg.pop { animation: pop .8s ease-out both; }
-.msg.small { font-size: clamp(26px, 6vw, 54px); top: 24%; }
-@keyframes pop { 0% { transform: scale(2.2); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
-.wrong { top: 40%; left: 0; right: 0; text-align: center; font-size: clamp(24px, 6vw, 48px); color: #ff5470; text-shadow: 0 3px 0 #000; animation: blink .5s infinite alternate; }
-@keyframes blink { to { opacity: .35; } }
-
-/* ---------- touch controls ---------- */
-/* steering bottom-left; a 2x2 pad bottom-right: N2O | DRIFT over BRAKE | GAS (gas under the resting thumb) */
-#touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
-#touch .tl, #touch .tr { position: absolute; bottom: calc(16px + var(--sab)); pointer-events: none; }
-#touch .tl { left: calc(16px + var(--sal)); display: flex; gap: 12px; align-items: flex-end; }
-#touch .tr { right: calc(16px + var(--sar)); display: grid; grid-template-columns: repeat(2, auto); grid-template-areas: "n d" "b g"; gap: 10px; justify-items: center; align-items: center; }
-#touch button { pointer-events: auto; touch-action: none; border-radius: 50%; border: 3px solid rgba(255,255,255,.55); background: rgba(18,20,40,.5); color: #fff; display: grid; place-items: center; transition: transform .06s, background .1s; padding: 0; }
-#touch button i { font-style: normal; pointer-events: none; letter-spacing: .04em; }
-#touch button.on { background: rgba(255,255,255,.34); transform: scale(.94); border-color: #fff; }
-#touch .tl button { width: clamp(76px, 16vw, 112px); height: clamp(76px, 16vw, 112px); font-size: clamp(28px, 5.5vw, 42px); border-radius: 26px; }
-#touch .tr button { width: clamp(62px, 11.5vw, 86px); height: clamp(62px, 11.5vw, 86px); font-size: clamp(12px, 2.2vw, 16px); }
-#touch .tr .nitro-btn { grid-area: n; --n: 0; background: linear-gradient(to top, rgba(176,75,255,.8) calc(var(--n) * 100%), rgba(18,20,40,.5) calc(var(--n) * 100%)); border-color: #d9a8ff; overflow: hidden; }
-#touch .tr .nitro-btn.full { border-color: #fff; box-shadow: 0 0 14px 3px rgba(200,90,255,.8); }
-#touch .tr .nitro-btn.burn .fire { animation-duration: .06s; filter: drop-shadow(0 0 6px rgba(255,120,240,1)); }
-#touch .nitro-btn i { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 100%; height: 100%; justify-content: center; }
-#touch .nitro-btn .fire { width: 46%; height: 50%; margin-top: 0; }
-#touch .nitro-btn b { font-weight: 400; font-size: .85em; line-height: 1; }
-#touch .tr .drift { grid-area: d; background: rgba(90,120,255,.42); }
-#touch .tr .brake { grid-area: b; background: rgba(230,70,90,.38); }
-#touch .tr .gas { grid-area: g; background: rgba(60,190,110,.42); }
-#touch.auto .tr { grid-template-areas: "n d" ". b"; }
-#stickzone { position: absolute; left: 0; top: 30%; width: 55%; bottom: 0; pointer-events: auto; touch-action: none; }
-#stickbase { position: absolute; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); display: none; }
-#stickbase.on { display: block; }
-#stickknob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; border-radius: 50%; background: rgba(255,255,255,.55); }
-#touch.stick .tl { display: none; }
-#touch.stick #stickzone { display: block; }
-#touch.auto #tGas { display: none; }
-/* short landscape phones: keep the pad clear of the minimap */
-@media (pointer: coarse) and (orientation: landscape) {
-  #mini { width: min(17vw, 26vh); }
-  #touch .tr button { width: min(11.5vw, 20vh, 86px); height: min(11.5vw, 20vh, 86px); min-width: 58px; min-height: 58px; }
-  #touch .tl button { width: min(16vw, 26vh, 112px); height: min(16vw, 26vh, 112px); min-width: 70px; min-height: 70px; }
+/* touch controls, drawn like the game's key prompts */
+#touch { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
+#touch button { pointer-events: auto; touch-action: none; border: 0; padding: 0; margin: 0; background: none; color: #d8d8d8; font-family: Alphakind, sans-serif; opacity: .78; }
+#touch button.on { opacity: 1; transform: scale(.94); }
+#touch .pad { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: flex-end; }
+#touch .pad.l { left: calc(18px + env(safe-area-inset-left)); }
+#touch .pad.r { right: calc(18px + env(safe-area-inset-right)); display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 10px; }
+#touch .key { width: 84px; height: 84px; box-sizing: border-box; border-radius: 14px; border: 6px solid #1b1b1b; background: linear-gradient(#5d5d5d, #4b4b4b); box-shadow: inset 0 -5px 0 #3b3b3b; font-size: 34px; line-height: 1; }
+#touch .key.arrow { width: 96px; height: 96px; font-size: 38px; }
+#touch .spr { width: 84px; height: 84px; background-size: contain; background-repeat: no-repeat; background-position: center; }
+#touch .spr.z { background-image: url(../assets/ui/spr/Z_Key_Dark.webp); width: 100px; height: 100px; }
+#touch .spr.x { background-image: url(../assets/ui/spr/X_Key_Dark.webp); }
+#touch .spr.space { background-image: url(../assets/ui/spr/Space_Key_Dark.webp); }
+#touch .esc { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(50% - 32px); width: 64px; height: 44px; font-size: 16px; border-width: 4px; border-radius: 10px; }
+@media (max-height: 420px) {
+  #touch .key, #touch .spr { width: 66px; height: 66px; font-size: 26px; }
+  #touch .key.arrow { width: 76px; height: 76px; font-size: 30px; }
+  #touch .spr.z { width: 78px; height: 78px; }
+  #touch .esc { width: 56px; height: 38px; font-size: 14px; }
 }
 
-#rotate { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5,6,16,.82); z-index: 20; text-align: center; font-weight: 800; font-size: 20px; pointer-events: none; }
-
-/* ---------- small screens / portrait ---------- */
-@media (max-width: 760px) {
-  .charsel { flex-direction: column; }
-  .charsel .side { width: 100%; max-height: 52%; order: 2; }
-  .charsel .stage { order: 1; }
-  .chars { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
-  .chip span { font-size: 10px; }
-  .scr h1 { font-size: 22px; }
-}
-@media (max-height: 460px) {
-  .scr { padding-top: calc(8px + var(--sat)); padding-bottom: calc(8px + var(--sab)); gap: 8px; }
-  .title .row { margin-top: 12px; } .title .hint { display: none; }
-  .tcard p { display: none; } .tcard .b { padding: 6px 8px 8px; }
-  .tracks { grid-template-columns: repeat(4, minmax(120px, 1fr)); }
-  .charsel { flex-direction: row; } .charsel .side { width: 52%; max-height: none; order: 0; } .charsel .stage { order: 0; }
-  .chars { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
-  .chip { padding: 3px; } .chip span { display: none; }
-  .btn { padding: 8px 16px; min-height: 36px; }
-  .seg button { padding: 6px 10px; min-height: 32px; }
-  .opts { gap: 10px; }
-  .panel, .results { padding: 12px 16px; }
-  .results td { padding: 3px 8px; font-size: 12.5px; } .results table { margin: 4px 0 6px; } .results .big { font-size: 26px; }
-}
-@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; } }
-/* display font: titles, buttons and the HUD */
-h1, h2, h3, .logo, .btn, .seg button, .name, .pos, .lap, .time, .best, .speed, .msg, .wrong, #touch button, .results .big, .results td.r, .results td.t, .code, .tcard .meta, .chip span { font-family: "Pretendard", system-ui, sans-serif; font-weight: 800; letter-spacing: -.01em; }
-.logo, .pos, .msg, .speed b, .results .big { font-weight: 900; letter-spacing: -.03em; }
+#rotate { position: fixed; inset: 0; z-index: 200; background: #000; color: #fff; display: grid; place-items: center; font: 20px Alphakind, sans-serif; text-align: center; padding: 24px; }

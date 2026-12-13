@@ -3,45 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no,maximum-scale=1">
-<meta name="theme-color" content="#0b0d1a">
+<meta name="theme-color" content="#000000">
 <title>Touhou Fumo Racing</title>
+<link rel="stylesheet" href="css/ui.css">
 <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
 <canvas id="gl"></canvas>
+<!-- the original's uGUI canvases (js/ui.js) -->
+<div id="ui"></div>
+<!-- loading scene text -->
+<div id="loadtxt" hidden>LOADING</div>
 
-<!-- race HUD -->
-<div id="hud" hidden>
-  <div class="rush"></div>
-  <div class="hud-tl"><div id="hPos" class="pos">8<small>/8</small></div><div id="hLap" class="lap">LAP 1/3</div></div>
-  <button id="hItem" class="item" aria-label="Use item" data-t="item"><span id="hItemIcon"></span></button>
-  <div class="hud-tr">
-    <div class="trow"><button id="hPause" class="pausebtn" aria-label="Pause">❚❚</button><div id="hTime" class="time">0:00.00</div></div>
-    <div id="hBest" class="best"></div>
-    <canvas id="mini" width="220" height="220"></canvas>
-  </div>
-  <div id="hMeter" class="meter">
-    <div id="hSpeed" class="speed"><b>0</b><small>km/h</small></div>
-  </div>
-  <div id="hMsg" class="msg"></div>
-  <div id="hWrong" class="wrong" hidden>WRONG WAY</div>
-</div>
-
-<!-- on-screen controls (touch devices) -->
+<!-- on-screen controls for touch screens: the original's keys (Z accelerate, X brake, C jump / drift, Space item, Esc pause) -->
 <div id="touch" hidden>
-  <div id="stickzone" hidden><div id="stickbase"><div id="stickknob"></div></div></div>
-  <div class="tl" id="tSteer"><button data-t="left" aria-label="Left"><i>◀</i></button><button data-t="right" aria-label="Right"><i>▶</i></button></div>
-  <div class="tr">
-    <button data-t="nitro" class="nitro-btn" aria-label="N2O nitro"><i><svg class="fire" viewBox="0 0 32 40" aria-hidden="true"><path class="f1" d="M16 1C18 9 26 13 27 23C28 32 22 39 16 39C9 39 4 33 5 25C5.6 20 8 17 10 14C10 18 11 21 13 22C12 14 13 7 16 1Z"/><path class="f2" d="M16 13C17 19 22 22 22 28C22 33 19 36 16 36C12.5 36 10 33 10.5 29C11 26 12.5 24 14 22.5C14 25 14.8 26.5 16 27C15.5 22 15 17.5 16 13Z"/><path class="f3" d="M16 24C17 27 19 29 19 31.5C19 33.6 17.7 35 16 35C14.2 35 13 33.6 13.2 31.6C13.4 29.4 15 27.5 16 24Z"/></svg><b>N2O</b></i></button>
-    <button data-t="drift" class="drift" aria-label="Drift"><i>DRIFT</i></button>
-    <button data-t="brake" class="brake" aria-label="Brake"><i>BRAKE</i></button>
-    <button data-t="gas" class="gas" id="tGas" aria-label="Gas"><i>GAS</i></button>
+  <div class="pad l"><button data-h="left" aria-label="Left" class="key arrow">&#9664;</button><button data-h="right" aria-label="Right" class="key arrow">&#9654;</button></div>
+  <div class="pad r">
+    <button data-p="item" aria-label="Item (Space)" class="spr space"></button>
+    <button data-h="jump" aria-label="Jump / drift (C)" class="key">C</button>
+    <button data-h="brake" aria-label="Brake (X)" class="spr x"></button>
+    <button data-h="accel" aria-label="Accelerate (Z)" class="spr z"></button>
   </div>
+  <button data-p="pause" aria-label="Pause (Esc)" class="key esc">Esc</button>
 </div>
 
-<!-- menus -->
-<div id="screen"></div>
-<div id="rotate" hidden><div>Rotate your device for the best view</div></div>
+<!-- bootstrap scene -->
+<div id="boot"><p>Loading content<br>Wait warmly...</p><p id="tap" hidden>Click or press a key</p></div>
+<div id="rotate" hidden><div>Turn your device sideways</div></div>
 
 <script src="/sdk/nene.js"></script>
 <script type="module" src="js/main.js"></script>

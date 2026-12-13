@@ -1,48 +1,101 @@
 # Touhou Fumo Racing - web port for nenecookie
 
-A browser version of the Windows game *Touhou Fumo Racing*, packaged as a drop-in game for the
-[nenecookie](https://github.com/Shokoura/nothing-repo) launcher, with **full mobile support**.
+A browser port of *Touhou Fumo Racing* 0.2.1 (HonkyHood, Windows), packaged as a drop-in game for the
+[nenecookie](https://github.com/Shokoura/nothing-repo) launcher, with mobile support.
 
-The original is a Unity IL2CPP desktop build and cannot run on the web, so the game was rebuilt in
-[three.js](https://threejs.org) (r170, bundled) using models, textures, circuit layouts and audio
-extracted from the original game files. See `tools/`.
+The original is a Unity 2022 IL2CPP build. Its compiled code cannot run in a browser, so the game logic is
+re-implemented in JavaScript on [three.js](https://threejs.org) (r170, bundled). What you see and hear comes from the
+original game files, exported by the scripts in `tools/`:
 
-* 15 racers, 4 circuits (Purple Field, Forest, Winter Misty Lake, Mountains), 1/3/5 laps, Easy/Normal/Hard rivals
-* the original game's own engine, skid and dirt sound loops (cross-faded and pitch-shifted by speed), music and effects
-* arcade kart physics, N2O nitro gauge, drift hop + three mini-turbo levels, the original 25-item table (rank-based item pool, boost chains, stars, yin-yangs, homing snakes/Shanghai, frogs, bombs, shield, sword slash, character-exclusive items), AI rivals with rubber-banding
-* best lap per circuit saved through the nenecookie save API (`Nene.onSave` / `Nene.onLoad`) and `localStorage`
+* the uGUI canvases of every screen (layout, sprites, TextMeshPro fonts, tweens and animations, the English and
+  Spanish phrase tables), rendered by `js/ui.js` the way Unity lays them out;
+* the scenes: the four circuits, the menu diorama, the loading scene;
+* the character, skin, vehicle and item models, and the item icons;
+* the music (with its loop points), the sound effects and the engine loops, mixed through the original's mixer groups;
+* the data assets: character and vehicle stats, the item table, circuits, cup, music and unlock conditions;
+* the menu's post-processing (depth of field, bloom, colour grading) from its PostProcessing v2 profiles.
+
+Screens were checked side by side against screenshots of the original exe.
+
+## What is in it
+
+* 24 characters with their skins and vehicles. Aya and Frog start locked and unlock as in the original:
+  Time Trials on Youkai Mountain in 3:10 or less, and a hidden spot on Winter Misty Lake.
+* 4 circuits (Forest of Magic, Youkai Mountain, Purplefield, Winter Misty Lake) and the Moriya Cup.
+* Quick Race, Grand Prix, Custom Race and Time Trials (records are saved). The selection screens show the
+  P2-P4 "Join" boxes as in the original, but only one player can play.
+* Options (audio volumes, language: English / Español) and Extras (Credits, Music Room).
+* Online is greyed out in the menu, as in 0.2.1.
 
 ## Install
 
 Copy the folder `games/fumoracing` into the `games/` directory of nenecookie. That is all: `game.json`,
-`icon.png` and the `assets/` folder (cached by the browser for a week thanks to `"cache": true`) are included.
-No build step. About 38 MB in total.
+`icon.png` and `assets/` are included, there is no build step. About 82 MB in total (circuits 49 MB, audio 17 MB,
+characters and vehicles 12 MB, UI 3.5 MB); `"cache": true` lets the browser keep it.
 
 ## Controls
 
+The keyboard and gamepad bindings are the original's. The touch controls are the only addition.
+
 | | Keyboard | Gamepad | Touch |
 |---|---|---|---|
-| Steer | Arrows / A D | left stick / d-pad | on-screen ◀ ▶, or **stick**, or **tilt** (Settings) |
-| Accelerate | Up / W | RT / A | automatic (toggle in Settings) or the GAS button |
-| Brake / reverse | Down / S | LT / B | BRAKE |
-| Drift | Space / Shift / Z | RB, LB / X | DRIFT (hold while turning, release for a boost) |
-| N2O (nitro) | X / N / Ctrl | – | N2O (hold; the gauge fills while you drift) |
-| Item | E / C | Y | tap the item box at the top of the screen |
-| Pause | Esc / P | Start | ❚❚ (or the launcher's menu handle) |
+| Menus | arrows, Z accept, X / Esc back | d-pad or left stick, A accept, B back | tap the buttons |
+| Steer | Left / Right | left stick / d-pad | ◀ ▶ |
+| Accelerate | Z | A / RT | Z button |
+| Brake / reverse | X | B / LT | X button |
+| Jump (hold to drift) | C | LB / RB | C button |
+| Use item | Space | X / Y | Space button |
+| Look behind | Left Ctrl | – | – |
+| Pause | Esc | Start | Esc button |
 
-Mobile extras: safe-area insets, portrait and landscape layouts, adaptive render resolution
-(Graphics: Auto/High/Med/Low), the race pauses automatically when the tab is hidden.
+On phones the game asks to be turned sideways, the race pauses when the tab is hidden, and the first tap
+starts the sound (browsers allow audio only after a gesture, hence the "Click or press a key" line on the
+start-up screen, which the original does not have).
+
+Settings, records, unlocked characters and the last selection are kept in `localStorage` and in the
+launcher's save slots (`Nene.onSave` / `Nene.onLoad`).
+
+## Differences from the original
+
+Known approximations and gaps:
+
+* The kart physics and the AI drivers are re-implementations (the original uses PhysX rigidbodies and
+  compiled code). They use the original's numbers (KartStats, VehicleData, the item table), but the handling is
+  close, not identical.
+* No post-processing in races (the original has ambient occlusion, bloom and motion blur there) and no real-time
+  shadows (blob shadows instead). The menu's post-processing is re-implemented from PostProcessing v2.
+* The uGUI blends translucent colours in linear light; `js/ui.js` emulates that by adjusting alpha, which is
+  close but not exact.
+* The Grand Prix ceremony is a simple placeholder; the results screen renders the fumo differently.
+* Custom Race's "UFO" item type plays like Default. The Grand Prix extra items for players with few points
+  are not ported.
+* The Music Room plays the in-game versions of the tracks.
+* The V key (change camera) does nothing.
+* The loading scene's fumo only bobs (its exact animation is approximated).
+* The off-screen racer indicators are placed approximately.
+* Missing details: the orange banner over the start line of Forest of Magic and the falling leaves in the menu.
 
 ## Layout
 
 ```
 games/fumoracing/      the game (copy this into nenecookie)
   game.json icon.png index.html
-  js/        main.js (menus + loop) race.js kart.js world.js track.js models.js input.js audio.js fx.js
-  css/game.css
-  assets/    tracks/<id>/{track.json,geo.bin.gz,tex/*.webp}  karts/  audio/*.m4a  vendor/three.module.min.js
-tools/       Python exporters used to produce assets/ from the original game (UnityPy)
-dev/         static dev server (node dev/serve.mjs 8099), track/model viewers, Playwright smoke tests
+  css/       ui.css (canvas rendering) game.css (page, touch controls)
+  js/        main.js    app controller: scenes, saves, loop
+             ui.js      renders the exported uGUI canvases (rect transforms, images, TMP text, tweens)
+             nav.js     uGUI-style menu navigation        input.js  original bindings, gamepad, touch
+             menu.js    main menu, race menu, options, extras
+             select.js  character / vehicle / skin, cup and circuit, custom race selection
+             hud.js     race HUD, GlobalHUD (countdown, minimap, results), pause
+             race.js kart.js items.js world.js track.js env.js fx.js    the race
+             fumos.js   character, skin and vehicle models    post.js   menu post-processing
+             audio.js   music, sound effects and mixer groups
+             online.js  relay networking (not reachable from the menus, as Online is off in 0.2.1)
+             models.js  old model pack, used only by the dev viewers
+  assets/    ui/ (canvases, sprites, phrases, data)  fumos/  tracks/<id>/  items/  audio/  fonts/  sky/
+             vendor/three.module.min.js
+tools/       Python exporters that produce assets/ from the original game (UnityPy)
+dev/         static dev server, model and track viewers, Playwright smoke test
 ```
 
 ### Local run
@@ -50,25 +103,37 @@ dev/         static dev server (node dev/serve.mjs 8099), track/model viewers, P
 ```
 node dev/serve.mjs 8099      # stubs /sdk/nene.js
 open http://localhost:8099/games/fumoracing/
+node dev/tests/flow.cjs quick out/    # menu -> Quick Race -> drive -> pause (also: custom, tt)
 ```
 
 ### Regenerating the assets (optional)
 
-`pip install UnityPy numpy pillow`, ffmpeg on PATH, extract the original zip, then
-`FUMO_BUNDLES=<.../StreamingAssets/aa/StandaloneWindows64/> python tools/export_track.py <CAB-name> out/<id>`
-(see the header of each script). Mistylake and Mountains need `--max-extent 1e9` so the huge lake/backdrop
-pieces are kept. The game's custom Unity shaders are emulated at runtime in `js/track.js`: the second layer of
-`LayeredHeightSurface` (snow/grass above or below a height, world or object space) and `SnowySurface` (UV mask).
+`pip install UnityPy numpy pillow`, ffmpeg on PATH, extract the original zip, then point the tools at the
+Addressables folder: `FUMO_BUNDLES=<.../StreamingAssets/aa/StandaloneWindows64/>` (see the header of each
+script):
 
-Items: `tools/export_items.py` dumps `Resources_moved/Items/*.asset` (rank ranges, force, counts, spreads, durations, character
-conditions) plus icons and the item models; `js/items.js` interprets them. Sky, fog, ambient and sun come from each scene's
-RenderSettings (`tools/export_env.py`).
+* `export_ui.py`: the canvases of the menu, selection, HUD, GlobalHUD, splash and ceremony scenes, sprites,
+  phrases and the data assets (`assets/ui/`); `anim.py` decodes the Animator clips.
+* `export_fumos.py`: every character, skin and vehicle model (`assets/fumos/`).
+* `export_track.py <CAB-name> out/<id>`: a circuit or the menu diorama. Winter Misty Lake and Youkai Mountain
+  need `--max-extent 1e9` so the huge lake and backdrop pieces are kept. The game's custom Unity shaders
+  (`LayeredHeightSurface`, `SnowySurface`) are emulated in `js/track.js`.
+* `export_items.py`: the item table, icons and models. `export_env.py`: sky, fog, ambient and sun per scene.
+* `export_audio.py`, `export_audio_extra.py`, `export_audio_ui.py`: music, sound effects and engine loops.
 
 ## Credits and licensing
 
-Touhou Fumo Racing is a fan-made game; Touhou Project and its characters belong to ZUN / Team Shanghai Alice.
-The 3D models, textures and music are taken from the original game's files and keep their original owners'
-copyrights (some of them come from third-party asset packs and sound libraries). They are included here at the
-repository owner's request and **only with the permission of those owners**; do not redistribute without it.
+Touhou Fumo Racing is a fan-made game by HonkyHood; Touhou Project and its characters belong to ZUN / Team
+Shanghai Alice. The models, textures, UI art, music and sounds are taken from the original game's files and keep
+their owners' copyrights (some come from third-party asset packs and sound libraries). They are included here at
+the repository owner's request and **only with the permission of those owners**; do not redistribute without it.
+
+Fonts (`assets/fonts/`), the two the game's text is set in:
+
+* Alphakind, © 2020 Khurasan, all rights reserved: the font file embedded in the original game. Check its
+  licence before deploying publicly.
+* Liberation Sans (TextMeshPro's default font): the official release, SIL Open Font License 1.1
+  (`OFL-LiberationSans.txt`).
+
 The code in `games/fumoracing/js`, `css`, `index.html`, `tools` and `dev` was written for this port.
 three.js is MIT licensed.

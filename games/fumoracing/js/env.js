@@ -1,7 +1,7 @@
 import * as THREE from '../assets/vendor/three.module.min.js';
 
 // Lighting / sky / fog taken from the original scene's RenderSettings (see tools/export_env.py)
-const LIGHT_K = 2.6;   // Unity light units -> three.js (physically based lights are about pi darker than Unity's)
+export const LIGHT_K = 2.6;   // Unity light units -> three.js (physically based lights are about pi darker than Unity's)
 const srgb = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace);
 export function applyEnv(scene, t) {
   const e = t.env;

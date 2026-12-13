@@ -1,424 +1,503 @@
-// Touhou Fumo Racing - web port for nenecookie. Entry point: menus, loading and the main loop.
-import { applyEnv } from './env.js';
+// Touhou Fumo Racing 0.2.1 for the web (nenecookie launcher). The app follows the original game's scenes:
+//   bootstrap ("Loading content / Wait warmly...") -> splash -> menu2 over the "render" diorama -> selection ->
+//   loading -> circuit (race, PlayerHUD, GlobalHUD) -> results / scoreboard -> next circuit or the Grand Prix ceremony.
 import * as THREE from '../assets/vendor/three.module.min.js';
-import { loadTrack } from './track.js';
-import { loadModels } from './models.js';
-import { Items, ITEM_SFX } from './items.js';
-import { Race } from './race.js';
-import { T } from './kart.js';
+import { UI, loadCanvas, updateTweens } from './ui.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
+import { Fumos } from './fumos.js';
+import { Items, ITEM_SFX } from './items.js';
+import { loadTrack } from './track.js';
+import { applyEnv, LIGHT_K } from './env.js';
+import { Race } from './race.js';
+import { Hud, raceScore } from './hud.js';
+import { Menu } from './menu.js';
+import { Selection, Pick, LOCKED, LAYERS } from './select.js';
+import { Post } from './post.js';
 
-const $ = (s, r = document) => r.querySelector(s);
-const h = (tag, attrs = {}, ...kids) => {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
-  return e;
-};
-const fmt = (t) => { if (!isFinite(t)) return '-:--.--'; const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
+const $ = (s) => document.querySelector(s);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const ref = (s) => (typeof s === 'string' && s[0] === '@' ? s.slice(1) : s);
+const rnd = (a) => a[(Math.random() * a.length) | 0];
+const pad = (n, w) => String(n).padStart(w, '0');
+const u2t = (p) => new THREE.Vector3(-p[0], p[1], p[2]);                       // Unity -> three.js (x mirrored)
+const uq = (q) => new THREE.Quaternion(q[0], -q[1], -q[2], q[3]).normalize();
 
-// ------------------------------------------------------------------ persistence
-const KEY = 'fumoracing.v1';
-const defaults = () => ({ best: {}, last: { char: 'reimu', track: 'forest', laps: 3, diff: 'normal' }, settings: { music: 70, sfx: 80, quality: 'auto', auto: true, steer: 'buttons' } });
-let save = defaults();
-try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) { save = { ...save, ...s, last: { ...save.last, ...s.last }, settings: { ...save.settings, ...s.settings }, best: s.best || {} }; } } catch { /* ignore */ }
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* storage unavailable */ } };
+// ------------------------------------------------------------------ original data the app needs
+const SR = 44100; // MusicData loop points are in samples
+const MUSIC_FILE = {
+  Menu: 'music_menu', CharSelect: 'music_charselect', CustomSelect: 'music_customselect', TrackSelect: 'music_trackselect',
+  Forest: 'music_forest', Mountains: 'music_mountains', Purplefield: 'music_purplefield', WistyLake: 'music_mistylake',
+  Results: 'music_results', GrandPrixCeremony: 'music_ceremony', FullPower: 'music_fullpower',
+};
+// Music Room entries -> the in-game versions of the same pieces (the "mr-" files were not exported)
+const ROOM_MUSIC = { Menu: 'Menu', Selection: 'CharSelect', Forest: 'Forest', Mountains: 'Mountains', Purplefield: 'Purplefield', WinterMistyLake: 'WistyLake', Results: 'Results', FullPower: 'FullPower' };
+const CIRCUIT_MUSIC = { forest: 'Forest', mountains: 'Mountains', purplefield: 'Purplefield', wintermistylake: 'WistyLake' };
+const TRACK_DIR = { forest: 'forest', mountains: 'mountains', purplefield: 'purplefield', wintermistylake: 'mistylake' };
+const SPLASH_LEN = 12.617;   // splash canvas animation "splashtext"
+const RESULTS_DELAY = 2.5;   // after the player crosses the line
+const AYA_TIME = 190;        // Time Trials on Youkai Mountain at or under this unlocks Aya
+// the EETrigger hidden on Winter Misty Lake (three.js coordinates): touching it unlocks Frog
+const FROG_BOX = { c: [-502.6, -14.69, -951.1], h: [21.26, 10.35, 17.53], rot: THREE.MathUtils.degToRad(4.7) };
+// "render" scene: PlayerCamera and the two FakePlayerModelSpawners (Unity coordinates)
+const MENU_CAM = { p: [7.016, 0.3, 3.73], q: [0.0349, 0, 0, 0.9994], fov: 35 };
+const MENU_SPOTS = [{ p: [8.021, -0.397, 7.366], q: [0, 0.9441, 0, -0.3297] }, { p: [7.31, -0.397, 8.524], q: [0, 0.9412, 0, -0.3379] }];
+// the "render" scene's PPDOF / PPCC post-process volumes (PostProcessing v2 profile values)
+const MENU_PP = {
+  dof: { focusDistance: 4.22, aperture: 5.6, focalLength: 75, kernelSize: 3 },
+  bloom: { intensity: 2, threshold: 0.73, softKnee: 1, diffusion: 4.88 },
+  grading: { temperature: -1, tint: 0, saturation: 0, brightness: -11, contrast: 12, lift: [0.9699, 0.9504, 1, 0], gamma: [1, 0.8946, 0.8213, 0.0785], gain: [0.9422, 0.9387, 1, 0] },
+};
+const MENU_ENV = {
+  fog: { on: true, color: [0.6078, 0.9529, 1.0], density: 0.015 },
+  ambient: { mode: 1, sky: [1.0, 0.9405, 0.8255], equator: [0.6249, 0.8551, 0.8774], ground: [0.8666, 1.0, 0.3632], intensity: 1 },
+  sky: { image: 'assets/sky/day.webp', tint: [0.5, 0.5, 0.5], exposure: 1, rotation: 0 },
+  sun: { dir: [0.1756, 0.5136, -0.8398], color: [1, 1, 1], intensity: 1 },
+};
+
+// ------------------------------------------------------------------ saves (localStorage + the launcher's save slots)
+const KEY = 'fumoracing.v2';
+const save = { vol: {}, lang: '', tt: {}, unlocks: {}, custom: null, pick: null };
 function mergeSave(s) {
   if (!s || typeof s !== 'object') return;
-  for (const [tid, b] of Object.entries(s.best || {})) { const cur = save.best[tid] || {}; save.best[tid] = { lap: Math.min(cur.lap ?? Infinity, b.lap ?? Infinity), race: Math.min(cur.race ?? Infinity, b.race ?? Infinity) }; for (const k of ['lap', 'race']) if (!isFinite(save.best[tid][k])) delete save.best[tid][k]; }
-  if (s.last) save.last = { ...save.last, ...s.last };
-  if (s.settings) save.settings = { ...save.settings, ...s.settings };
-  persist(); applySettings();
+  if (s.vol && typeof s.vol === 'object') for (const [k, v] of Object.entries(s.vol)) if (typeof v === 'number') save.vol[k] = clamp(v, 0, 1);
+  if (typeof s.lang === 'string') save.lang = s.lang;
+  if (s.tt && typeof s.tt === 'object') for (const [sc, r] of Object.entries(s.tt)) { if (r && isFinite(r.total) && !(save.tt[sc] && save.tt[sc].total <= r.total)) save.tt[sc] = r; }
+  if (s.unlocks && typeof s.unlocks === 'object') for (const [k, v] of Object.entries(s.unlocks)) if (v) save.unlocks[k] = true;
+  if (s.custom && typeof s.custom === 'object') save.custom = s.custom;
+  if (s.pick && typeof s.pick === 'object') save.pick = s.pick;
 }
-if (window.Nene) {
-  Nene.onSave(() => JSON.parse(JSON.stringify(save)));
-  Nene.onLoad((s) => mergeSave(s));
-}
+try { mergeSave(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { /* no storage */ }
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* no storage */ } };
 
 // ------------------------------------------------------------------ renderer
-const isMobile = matchMedia('(pointer:coarse)').matches;
+const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const canvas = $('#gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance', alpha: false });
-renderer.setClearColor(0x0b0d1a);
-const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 1500);
-let pixelRatio = 1, prMax = 1;
-function qualityCap() {
-  const q = save.settings.quality; const dpr = window.devicePixelRatio || 1;
-  if (q === 'high') return Math.min(dpr, 2);
-  if (q === 'medium') return Math.min(dpr, 1.35);
-  if (q === 'low') return 0.75;
-  return isMobile ? Math.min(dpr, 1.5) : Math.min(dpr, 1.75);
-}
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
+renderer.setClearColor(0x000000, 1);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
+const menuCam = new THREE.PerspectiveCamera(MENU_CAM.fov, 1, 0.05, 2000);
+const loadCam = new THREE.PerspectiveCamera(60, 1, 0.3, 1000);
+let post = null; // menu post-processing (off where half-float render targets are missing)
+let pixelRatio = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 1.75), prMax = pixelRatio;
 function resize() {
-  prMax = qualityCap(); pixelRatio = Math.min(Math.max(pixelRatio, 0.6), prMax);
-  renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  prMax = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 1.75); pixelRatio = clamp(pixelRatio, 0.6, prMax);
+  renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight, false);
+  for (const c of [camera, menuCam, loadCam]) { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }
+  $('#rotate').hidden = !(isTouch && innerHeight > innerWidth);
+  // the loading text scales with the screen like the canvases (reference 1280 x 720)
+  document.documentElement.style.setProperty('--k', String(Math.min(innerWidth / 1280, innerHeight / 720)));
 }
-addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-const audio = new Audio(); window.__audio = audio;
-const input = new Input(document.body);
-function applySettings() {
-  const s = save.settings;
-  audio.setVolumes(s.music / 100 * 0.8, s.sfx / 100);
-  input.settings.auto = !!s.auto; input.settings.style = s.steer === 'stick' ? 'stick' : 'buttons'; input.settings.tilt = s.steer === 'tilt';
-  const t = $('#touch'); t.classList.toggle('stick', s.steer === 'stick'); t.classList.toggle('auto', !!s.auto); t.classList.toggle('tilt', s.steer === 'tilt');
-  $('#stickzone').hidden = s.steer !== 'stick';
-  pixelRatio = Math.min(pixelRatio, qualityCap()); resize();
+// ------------------------------------------------------------------ app (what the menu / selection / HUD modules use)
+const audio = new Audio();
+const input = new Input();
+const app = {
+  uiRoot: $('#ui'), input, renderer, audio, busy: false,
+  get lastPick() { return save.pick; },
+  set lastPick(p) { save.pick = p; persist(); },
+  get customOptions() { return save.custom; },
+  set customOptions(c) { save.custom = c; },
+  sfx: (name, o = {}) => audio.sfx(name, { group: 'ui', ...o }),
+  playMusic, stopMusic: (fade = 0.5) => { want = null; audio.stopMusic(fade); },
+  volume: (k) => audio.volume(k),
+  setVolume: (k, v) => { audio.setVolume(k, v); save.vol[k] = v; persist(); },
+  setLang: (l) => { UI.setLang(l); save.lang = UI.lang; persist(); },
+  isUnlocked: (id) => !!save.unlocks[id],
+  record: (scene) => save.tt[scene] || null,
+  fmtTime: (t) => { const ms = Math.floor(Math.max(0, t || 0) * 1000 + 1e-6); return `${pad(Math.floor(ms / 60000), 2)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`; },
+  quit() { if (window.Nene && Nene.inLauncher) Nene.quit(); else if (history.length > 1) history.back(); },
+  toMenu, startSelection, startGame,
+  get state() { return state; },
+};
+window.__app = app;
+for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v);
+
+// ------------------------------------------------------------------ music (MusicManager + the MusicPlayUI toast)
+let want = null; // [key, opts] asked for before sound could start
+function playMusic(key, opts = {}) {
+  want = [key, opts];
+  if (!audio.ready) return;
+  const { layered = false, room = false, toast = true } = opts;
+  if (room) key = ROOM_MUSIC[key] || key;
+  const md = UI.data.Music[key]; if (!md) return;
+  const loop = [md._loopStart / SR, md._loopEnd / SR];
+  if (layered) {
+    const files = LAYERS.map((k) => MUSIC_FILE[k]), same = audio.music && audio.music.key === files.join('+');
+    audio.playMusic(files, loop[0], loop[1], { layer: Math.max(0, LAYERS.indexOf(key)), fade: 0.02 });
+    if (!same && toast) hud.toast(md._displayName);
+    return;
+  }
+  const file = MUSIC_FILE[key]; if (!file) return;
+  if (audio.music && audio.music.key === file) { if (!opts.restart) return; audio.stopMusic(0.05); }
+  audio.playMusic(file, loop[0], loop[1], { fade: 0.02 });
+  if (toast && !room) hud.toast(md._displayName);
 }
-const style = document.createElement('style'); style.textContent = '#touch.tilt #tSteer{display:none!important}'; document.head.append(style);
+function unlockAudio() {
+  const was = audio.ready; audio.unlock();
+  if (!was && audio.ready) {
+    audio.preload(['sfx_menu_move', 'sfx_menu_select', 'sfx_menu_back', 'sfx_mode_select', 'sfx_char_move', 'sfx_char_select', 'sfx_char_cancel', 'sfx_char_submove', 'sfx_char_subselect', 'sfx_go', 'sfx_count', 'sfx_plop', 'sfx_pickup']);
+    if (want && state !== 'splash' && state !== 'boot') playMusic(want[0], want[1]);
+  }
+}
+addEventListener('pointerdown', unlockAudio, { passive: true });
+addEventListener('keydown', unlockAudio);
 
-// ------------------------------------------------------------------ data
-let items = null, models = null, trackList = [], meta = null, portraits = new Map();
-const screenEl = $('#screen');
-const setScreen = (el) => { screenEl.replaceChildren(el || ''); };
+// ------------------------------------------------------------------ modules
+const hud = new Hud(app), menu = new Menu(app), sel = new Selection(app);
+let items = null, tracks = [], splash = null, ceremonyCv = null;
 
-// ------------------------------------------------------------------ menu scene (3D preview behind the menus)
+// ------------------------------------------------------------------ menu diorama ("render" scene)
 const menuScene = new THREE.Scene();
-menuScene.background = new THREE.Color(0x141632);
-menuScene.fog = new THREE.Fog(0x141632, 14, 40);
-menuScene.add(new THREE.HemisphereLight(0xdde6ff, 0x3a2f60, 2.1));
-const key = new THREE.DirectionalLight(0xffffff, 1.9); key.position.set(3, 5, 4); menuScene.add(key);
-const rim = new THREE.DirectionalLight(0xff8fd0, 1.2); rim.position.set(-4, 2, -3); menuScene.add(rim);
-const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.2, 48), new THREE.MeshLambertMaterial({ color: 0x2a2d5a }));
-disc.position.y = -0.12; menuScene.add(disc);
-const ring = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.04, 8, 64), new THREE.MeshBasicMaterial({ color: 0xff8fd0 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.0; menuScene.add(ring);
-let previewObj = null, previewT = 0;
-function setPreview(id) {
-  if (previewObj) menuScene.remove(previewObj);
-  previewObj = models.build(id); previewObj.scale.setScalar(1.25); menuScene.add(previewObj);
+{
+  menuCam.position.copy(u2t(MENU_CAM.p));
+  const Q = new THREE.Quaternion(...MENU_CAM.q); // the Unity rotation turns Unity vectors; mirror the result
+  const f = new THREE.Vector3(0, 0, 1).applyQuaternion(Q), up = new THREE.Vector3(0, 1, 0).applyQuaternion(Q);
+  menuCam.up.set(-up.x, up.y, up.z); menuCam.lookAt(menuCam.position.clone().add(new THREE.Vector3(-f.x, f.y, f.z)));
 }
-function drawMenu(dt) {
-  previewT += dt;
-  if (previewObj) { previewObj.rotation.y = previewT * 0.7 + 0.5; previewObj.position.y = Math.sin(previewT * 2) * 0.03; previewObj.visible = state !== 'track'; }
-  const a = camera.aspect, portrait = a < 1, W = innerWidth, H = innerHeight;
-  camera.fov = portrait ? 50 : 36; camera.far = 100;
-  camera.position.set(0, portrait ? 3.4 : 2.7, portrait ? 9.4 : 8.2); camera.lookAt(0, portrait ? 0.9 : 0.7, 0);
-  // slide the 3D preview next to the menu panel
-  let sx = 0, sy = 0;
-  if (state === 'char') { if (portrait) sy = H * 0.17; else sx = W * 0.2; } else if (state === 'title' && !portrait) sx = -W * 0.2;
-  else if (state === 'title') sy = -H * 0.12;
-  if (sx || sy) camera.setViewOffset(W, H, sx, sy, W, H); else camera.clearViewOffset();
-  camera.updateProjectionMatrix();
-  renderer.render(menuScene, camera);
+let menuRacers = [], menuTok = 0;
+/** RandomCharactersTrigger: two random characters on random vehicles every time the menu scene loads */
+async function randomMenuFumos() {
+  const tok = ++menuTok;
+  for (const r of menuRacers) menuScene.remove(r.group); menuRacers = [];
+  const chars = availableChars(), a = rnd(chars); let b = rnd(chars); for (let i = 0; i < 8 && b === a; i++) b = rnd(chars);
+  const list = await Promise.all([a, b].map((c) => Fumos.racer(UI.data, { char: c, vehicle: randomVehicle(c, 'QuickRace') }).catch(() => null)));
+  if (tok !== menuTok) return;
+  list.forEach((r, i) => { if (!r) return; r.group.position.copy(u2t(MENU_SPOTS[i].p)); r.group.quaternion.copy(uq(MENU_SPOTS[i].q)); menuScene.add(r.group); menuRacers.push(r); });
 }
 
-// portraits for the character buttons
-function makePortraits() {
-  const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8888aa, 2.6)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(1, 2, 3); sc.add(d);
-  const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 20); cam.position.set(0, 0.72, 2.9); cam.lookAt(0, 0.62, 0);
-  const SIZE = 144, rt = new THREE.WebGLRenderTarget(SIZE, SIZE, { samples: 4 });
-  const buf = new Uint8Array(SIZE * SIZE * 4), c2 = document.createElement('canvas'); c2.width = c2.height = SIZE; const ctx = c2.getContext('2d');
-  renderer.setPixelRatio(1);
-  for (const c of models.list) {
-    const m = new THREE.Mesh(c.fumoGeo, c.fumoMat); m.rotation.y = 0.35; sc.add(m);
-    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
-    renderer.readRenderTargetPixels(rt, 0, 0, SIZE, SIZE, buf);
-    const img = ctx.createImageData(SIZE, SIZE);
-    for (let y = 0; y < SIZE; y++) img.data.set(buf.subarray((SIZE - 1 - y) * SIZE * 4, (SIZE - y) * SIZE * 4), y * SIZE * 4);
-    ctx.putImageData(img, 0, 0); portraits.set(c.id, c2.toDataURL('image/png'));
-    sc.remove(m);
+// ------------------------------------------------------------------ loading scene (black, the racer's fumo from behind, "LOADING")
+// the "loading" scene (Unity coordinates): Main Camera at (0, 0, -10), fov 60; Fumo at (0, -4.72, 7.81) whose
+// pivot runs LoadingAnim (_amp 1, _rate 4) and whose "place" child holds the model turned 180 degrees, scale 10
+const LOADING = { cam: [0, 0, -10], fumo: [0, -4.72, 7.81], place: [0, 1, 0, 0], scale: 10, light: [0.0844, -0.2821, 0.0249, 0.9553], amp: 1, rate: 4 };
+const loadScene = new THREE.Scene(); loadScene.background = new THREE.Color(0x000000);
+loadCam.near = 0.3; loadCam.far = 1000; loadCam.position.copy(u2t(LOADING.cam)); loadCam.lookAt(u2t([0, 0, 0]));
+{
+  const d = new THREE.DirectionalLight(0xffffff, 1.0 * LIGHT_K);
+  d.position.set(0, 0, 1).applyQuaternion(uq(LOADING.light)).multiplyScalar(-10); loadScene.add(d);
+  loadScene.add(new THREE.HemisphereLight(0xdfe6f2, 0x4a4a52, 0.9 * LIGHT_K));
+}
+const loadRoot = new THREE.Group(); loadRoot.position.copy(u2t(LOADING.fumo)); loadScene.add(loadRoot);
+const loadPivot = new THREE.Group(); loadRoot.add(loadPivot);
+// (the exported fumo models face the other way round from the game's fumo prefabs: turn them back)
+const loadPlace = new THREE.Group(); loadPlace.quaternion.copy(uq(LOADING.place)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+loadPlace.scale.setScalar(LOADING.scale); loadPivot.add(loadPlace);
+let loadT = 0;
+async function showLoading(on, char, skin) {
+  $('#loadtxt').hidden = !on;
+  if (!on) return;
+  loadPlace.clear(); loadT = 0;
+  try { const f = await Fumos.fumo(Fumos.modelName(char, skin), 'hi'); loadPlace.clear(); loadPlace.add(f); } catch { /* the text alone */ }
+}
+
+// ------------------------------------------------------------------ scenes / states
+let state = 'boot', race = null, raceScene = null, game = null, paused = false, resultsT = 0, finished = false, frogDone = false, fpMusic = 0;
+
+function availableChars() { return Object.keys(UI.data.Characters).filter((c) => !LOCKED[c] || save.unlocks[LOCKED[c]]); }
+function randomVehicle(c, mode) {
+  const gm = ((UI.data.GameModes[mode] || [])[0] || [])[1] || {}, ex = new Set((gm._vehicleExclusionRDM || []).map(ref));
+  const vs = Pick.vehicles(c).filter((v) => !ex.has(v));
+  return rnd(vs.length ? vs : Pick.vehicles(c));
+}
+function engineKind(v) {
+  const s = ref((UI.data.Vehicles[v] || {})._stats) || '';
+  return /Bike|Broom|Genji/.test(s) ? 'bike' : /Skate/.test(s) ? 'skate' : /Cart|Cleaner/.test(s) ? 'cart' : 'kart';
+}
+function colorsOf(c, skin) {
+  const sd = skin ? UI.data.Skins[skin] : null;
+  return sd && sd._vehicleColorsOverride ? sd._vehicleColors : UI.data.Characters[c]._vehicleColors;
+}
+const displayName = (c) => UI.tr(UI.data.Characters[c]._displayName, c);
+
+function toMenu(page = 'main') {
+  sel.close(); hud.end(); hud.hideResults(); if (ceremonyCv) ceremonyCv.show(false); if (splash) splash.show(false); cer = null;
+  disposeRace(); game = null; showLoading(false); setTouch(false);
+  state = 'menu'; menu.open(page); randomMenuFumos();
+}
+function startSelection(mode) {
+  menu.close(); hud.end(); hud.hideResults(); disposeRace(); setTouch(false); if (splash) splash.show(false);
+  state = 'select'; sel.open(mode);
+}
+
+// ------------------------------------------------------------------ a game: one circuit, or the cup's circuits for a Grand Prix
+async function startGame(o) {
+  sel.close(); menu.close(); persist(); if (splash) splash.show(false);
+  const p = o.player || save.pick || { char: 'Reimu', skin: null, vehicle: 'ReimuKart' };
+  const n = o.mode === 'TimeTrials' ? 1 : clamp(o.players | 0 || 8, 1, 100);
+  const me = { char: p.char, skin: p.skin || null, vehicle: p.vehicle, isPlayer: true, name: (window.Nene && Nene.user && Nene.user.username) || displayName(p.char) };
+  // CPUs: random characters with random vehicles (GameMode._vehicleExclusionRDM) and skins
+  const pool = availableChars().filter((c) => c !== p.char); const lineup = [me];
+  let bag = [];
+  for (let i = 1; i < n; i++) {
+    if (!bag.length) bag = pool.slice().sort(() => Math.random() - 0.5);
+    const c = bag.pop();
+    lineup.push({ char: c, skin: rnd(Pick.skins(c)), vehicle: randomVehicle(c, o.mode), isPlayer: false, name: displayName(c) });
   }
-  renderer.setRenderTarget(null); renderer.setClearColor(0x0b0d1a, 1); rt.dispose(); resize();
+  for (const r of lineup) { r.colors = colorsOf(r.char, r.skin); r.stats = Pick.stats(r.vehicle); r.points = 0; }
+  game = { ...o, lineup, idx: 0, laps: clamp(o.laps | 0 || 5, 1, 99) };
+  await runCircuit();
 }
 
-// ------------------------------------------------------------------ screens
-function sfxClick() { audio.sfx('sfx_menu_select', { vol: 0.6 }); }
-function sfxMove() { audio.sfx('sfx_menu_move', { vol: 0.5 }); }
-
-function screenTitle() {
-  state = 'title';
-  const play = h('button', { class: 'btn primary', onclick: () => { audio.unlock(); sfxClick(); startMenuMusic(); screenChar(); } }, 'PLAY');
-  const el = h('div', { class: 'scr title' },
-    h('div', { class: 'logo' }, 'TOUHOU', h('br'), 'FUMO RACING'),
-    h('div', { class: 'sub' }, 'nenecookie edition'),
-    h('div', { class: 'row' }, play, h('button', { class: 'btn', onclick: () => { audio.unlock(); sfxClick(); screenSettings(screenTitle); } }, 'Settings')),
-    h('div', { class: 'hint' }, input.isTouch ? 'Steer with the on-screen buttons. Hold DRIFT in a turn and release for a mini-turbo. Tap the item box to use items.' : 'Arrow keys / WASD to drive · Space to drift · E to use items · Esc to pause. Gamepads work too.'));
-  setScreen(el);
+async function runCircuit() {
+  const g = game, ck = g.circuits[g.idx], cd = UI.data.Circuits[ck], scene = cd._scene, dir = TRACK_DIR[scene];
+  const P = g.lineup[0];
+  hud.end(); hud.hideResults(); disposeRace(); setTouch(false); paused = false; finished = false; frogDone = false; resultsT = 0;
+  state = 'loading'; audio.stopMusic(0.3); want = null;
+  showLoading(true, P.char, P.skin);
+  const info = tracks.find((t) => t.id === dir);
+  let track, visuals;
+  try {
+    audio.preload([...ITEM_SFX, 'sfx_boost', 'sfx_hit', 'sfx_bomb', 'sfx_land', 'sfx_jump', 'sfx_freeze', 'sfx_ofuda', 'sfx_star', MUSIC_FILE[CIRCUIT_MUSIC[scene]], 'music_results']);
+    [track, visuals] = await Promise.all([
+      loadTrack(`assets/tracks/${dir}`, { renderer }),
+      Promise.all(g.lineup.map((r) => Fumos.racer(UI.data, { char: r.char, skin: r.skin, vehicle: r.vehicle, lod: r.isPlayer ? 'hi' : 'lo' }))),
+    ]);
+  } catch (e) { console.error(e); showLoading(false); toMenu('main'); return; }
+  if (state !== 'loading' || game !== g) return;
+  raceScene = new THREE.Scene(); applyEnv(raceScene, info); raceScene.add(track.group);
+  camera.far = info.far || 1500; camera.updateProjectionMatrix();
+  race = new Race({
+    track, items, scene: raceScene, laps: g.laps, countdown: g.mode === 'TimeTrials' ? 3 : 5, custom: g.custom || null, difficulty: 'normal',
+    racers: g.lineup.map((r, i) => ({ ...r, visual: visuals[i] })),
+  });
+  window.__race = race;
+  hud.begin(race, { mode: g.mode, circuit: ck, scene, laps: g.laps, camera });
+  race.updateCamera(camera, 0.016, camera.aspect);
+  showLoading(false); setTouch(true);
+  state = 'race';
+  playMusic(CIRCUIT_MUSIC[scene]);
+  audio.startEngine(engineKind(P.vehicle));
 }
-
-function screenChar() {
-  state = 'char'; setPreview(save.last.char);
-  const list = h('div', { class: 'chars glass' });
-  const name = h('div', { class: 'name' }), tag = h('div', { class: 'tag' }, 'Drag the list to browse');
-  const sel = (id) => { save.last.char = id; name.textContent = models.chars.get(id).name; list.querySelectorAll('.chip').forEach((c) => c.classList.toggle('sel', c.dataset.id === id)); setPreview(id); persist(); };
-  for (const c of models.list) {
-    const chip = h('button', { class: 'chip', 'data-id': c.id, onclick: () => { sfxMove(); sel(c.id); } }, h('img', { src: portraits.get(c.id), alt: '' }), h('span', {}, c.name.split(' ')[0]));
-    list.append(chip);
-  }
-  const el = h('div', { class: 'scr' },
-    h('div', { class: 'top' }, h('h1', {}, 'Choose your racer'), h('div', { class: 'grow' }), h('button', { class: 'btn small', onclick: () => screenSettings(screenChar) }, 'Settings')),
-    h('div', { class: 'charsel' }, h('div', { class: 'stage' }, name, tag), h('div', { class: 'side' }, list)),
-    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => { sfxClick(); screenTitle(); } }, 'Back'), h('div', { class: 'grow' }), h('button', { class: 'btn primary', onclick: () => { sfxClick(); screenTrack(); } }, 'Next ▶')));
-  setScreen(el); sel(save.last.char);
-  list.querySelector('.chip.sel')?.scrollIntoView({ block: 'nearest' });
-}
-
-function screenTrack() {
-  state = 'track';
-  let sel = save.last.track; if (!trackList.find((t) => t.id === sel)) sel = trackList[0].id;
-  const cards = h('div', { class: 'tracks' });
-  const upd = () => cards.querySelectorAll('.tcard').forEach((c) => c.classList.toggle('sel', c.dataset.id === sel));
-  for (const t of trackList) {
-    const b = save.best[t.id] || {};
-    cards.append(h('button', { class: 'tcard', 'data-id': t.id, onclick: () => { sfxMove(); sel = t.id; upd(); } },
-      h('img', { src: t.thumb, alt: '', loading: 'lazy' }),
-      h('div', { class: 'b' }, h('h3', {}, t.name), h('p', {}, t.blurb),
-        h('div', { class: 'meta' }, h('span', {}, t.difficulty + (t.heavy && isMobile ? ' · large' : '')), h('span', {}, b.lap ? `★ ${fmt(b.lap)}` : '♪ ' + t.musicInfo.title.slice(0, 18))))));
-  }
-  const seg = (items, cur, cb) => { const s = h('div', { class: 'seg' }); items.forEach(([v, l]) => { const b = h('button', { class: v === cur ? 'on' : '', onclick: () => { sfxMove(); [...s.children].forEach((x) => x.classList.remove('on')); b.classList.add('on'); cb(v); } }, l); s.append(b); }); return s; };
-  const opts = h('div', { class: 'opts' },
-    h('div', {}, h('label', {}, 'Laps'), seg([[1, '1'], [3, '3'], [5, '5']], save.last.laps, (v) => { save.last.laps = +v; })),
-    h('div', {}, h('label', {}, 'Rivals'), seg([['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], save.last.diff, (v) => { save.last.diff = v; })));
-  const el = h('div', { class: 'scr' },
-    h('div', { class: 'top' }, h('h1', {}, 'Choose a circuit')),
-    cards,
-    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => { sfxClick(); screenChar(); } }, 'Back'), h('div', { class: 'grow' }), opts, h('button', { class: 'btn primary', onclick: () => { sfxClick(); save.last.track = sel; persist(); startRace(sel); } }, 'START ▶')));
-  setScreen(el); upd();
-  cards.querySelector('.tcard.sel')?.scrollIntoView({ block: 'nearest', inline: 'center' });
-}
-
-function screenSettings(back) {
-  const s = save.settings;
-  const slider = (key, label) => h('div', { class: 'row2' }, h('div', {}, label), h('input', { type: 'range', min: 0, max: 100, step: 5, value: s[key], oninput: (e) => { s[key] = +e.target.value; applySettings(); persist(); } }));
-  const sw = (key, label, hint) => { const b = h('button', { class: 'sw' + (s[key] ? ' on' : ''), 'aria-label': label, onclick: () => { s[key] = !s[key]; b.classList.toggle('on', s[key]); applySettings(); persist(); } }); return h('div', { class: 'row2' }, h('div', {}, label, hint ? h('small', {}, hint) : null), b); };
-  const sel = (key, label, items, hint) => { const e = h('div', { class: 'seg' }); items.forEach(([v, l]) => { const b = h('button', { class: s[key] === v ? 'on' : '', onclick: async () => { if (key === 'steer' && v === 'tilt') { const ok = await input.enableTilt(); if (!ok) { b.textContent = 'No sensor'; return; } } s[key] = v; [...e.children].forEach((x) => x.classList.toggle('on', x === b)); applySettings(); persist(); } }, l); e.append(b); }); return h('div', { class: 'row2' }, h('div', {}, label, hint ? h('small', {}, hint) : null), e); };
-  const el = h('div', { class: 'scr' }, h('div', { class: 'panel glass' },
-    h('h2', {}, 'Settings'),
-    slider('music', 'Music'), slider('sfx', 'Sound effects'),
-    sel('quality', 'Graphics', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Med'], ['low', 'Low']], 'Lower it if the game stutters'),
-    input.isTouch ? sw('auto', 'Auto-accelerate', 'Hold the gas for you; use BRAKE to slow down') : null,
-    input.isTouch ? sel('steer', 'Steering', [['buttons', 'Buttons'], ['stick', 'Stick'], ['tilt', 'Tilt']]) : null,
-    h('div', { class: 'stack' }, h('button', { class: 'btn primary', onclick: () => { sfxClick(); (back || screenTitle)(); } }, 'Done'))));
-  setScreen(el);
-}
-
-// ------------------------------------------------------------------ race
-let state = 'boot', race = null, raceScene = null, trackData = null, curTrack = null, paused = false, hudCache = {}, mini = null, resultsT = 0;
-const hud = $('#hud'), touchEl = $('#touch'), nitroBtn = $('#touch .nitro-btn');
 
 function disposeRace() {
   if (race) { race.dispose(); race = null; }
-  if (raceScene) { raceScene.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); raceScene = null; }
-  trackData = null; audio.stopEngine();
+  if (raceScene) { raceScene.traverse((o) => { if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); raceScene = null; }
+  audio.stopEngine(); fpMusic = 0;
 }
 
-async function startRace(trackId) {
-  curTrack = trackList.find((t) => t.id === trackId);
-  state = 'loading'; disposeRace(); paused = false;
-  const bar = h('i'); const lbl = h('div', { class: 'sub' }, 'Loading ' + curTrack.name + '…');
-  setScreen(h('div', { class: 'scr title' }, h('div', { class: 'logo' }, curTrack.name), lbl, h('div', { class: 'load' }, bar), h('div', { class: 'hint' }, curTrack.blurb)));
-  audio.stopMusic(0.8);
-  try {
-    audio.preload([...ITEM_SFX, 'sfx_count', 'sfx_go', 'sfx_boost', 'sfx_pickup', 'sfx_hit', 'sfx_bomb', 'sfx_land', 'sfx_star', 'sfx_jump', 'sfx_freeze', 'sfx_ofuda', 'sfx_skid', 'sfx_dirt', 'engine_idle', 'engine_accel', curTrack.music]);
-    trackData = await loadTrack(`assets/tracks/${trackId}`, { renderer, onProgress: (p) => { bar.style.width = `${Math.round(p * 100)}%`; } });
-  } catch (e) {
-    console.error(e); lbl.textContent = 'Could not load this circuit: ' + e.message;
-    setScreen(h('div', { class: 'scr title' }, h('div', { class: 'logo' }, 'Oops'), lbl, h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: screenTrack }, 'Back')))); return;
+// ------------------------------------------------------------------ race frame
+function setPaused(on) {
+  paused = on; hud.setPaused(on);
+  if (on) audio.stopEngine(); else audio.startEngine(engineKind(game.lineup[0].vehicle));
+  setTouch(!on);
+  input.consume();
+}
+function updateRace(dt) {
+  if (paused) {
+    const a = hud.updatePause(input);
+    if (a === 'resume') setPaused(false);
+    else if (a === 'restart') { paused = false; hud.setPaused(false); runCircuit(); return; }
+    else if (a === 'quit') { paused = false; hud.setPaused(false); toMenu('main'); return; }
+    renderer.render(raceScene, camera); return;
   }
-  buildRace();
+  const inp = input.drive();
+  if (inp.pause && race.state !== 'done') { setPaused(true); renderer.render(raceScene, camera); return; }
+  const P = race.player;
+  if (inp.item && race.state !== 'countdown' && !P.finished) race.useItem(P, inp.behind || input.down('down'));
+  race.update(dt, inp);
+  raceEvents();
+  race.updateCamera(camera, dt, camera.aspect, inp.behind);
+  hud.update(dt);
+  audio.updateEngine(clamp(Math.abs(P.speed) / (P.vmax || 40), 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
+  const scene = UI.data.Circuits[game.circuits[game.idx]]._scene;
+  // FullPower: its own music while the star lasts
+  if (fpMusic && P.star <= 0) { fpMusic = 0; playMusic(CIRCUIT_MUSIC[scene], { restart: true, toast: false }); }
+  // the hidden unlock on Winter Misty Lake
+  if (!frogDone && !save.unlocks.frog && scene === 'wintermistylake') {
+    const b = FROG_BOX, dx = P.pos.x - b.c[0], dz = P.pos.z - b.c[2], c = Math.cos(b.rot), s = Math.sin(b.rot);
+    if (Math.abs(dx * c - dz * s) <= b.h[0] && Math.abs(P.pos.y - b.c[1]) <= b.h[1] && Math.abs(dx * s + dz * c) <= b.h[2]) { frogDone = true; unlock('frog'); }
+  }
+  if (finished) { resultsT -= dt; if (resultsT <= 0) { showRaceResults(); return; } }
+  tune(dt);
+  renderer.render(raceScene, camera);
 }
 
-
-function buildRace() {
-  const t = curTrack;
-  raceScene = new THREE.Scene();
-  applyEnv(raceScene, t);
-  raceScene.add(trackData.group);
-  camera.far = t.far; camera.clearViewOffset(); camera.updateProjectionMatrix();
-  const others = models.list.map((c) => c.id).filter((id) => id !== save.last.char);
-  for (let i = others.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [others[i], others[j]] = [others[j], others[i]]; }
-  race = new Race({ track: trackData, models, items, scene: raceScene, trackInfo: t, playerChar: save.last.char, chars: others, difficulty: save.last.diff, laps: save.last.laps, aiCount: 7 });
-  race.player.name = (window.Nene?.user?.username) || 'You';
-  mini = makeMinimap(race);
-  state = 'race'; paused = false; resultsT = 0; hudCache = {};
-  setScreen(null); hud.hidden = false; touchEl.hidden = !input.isTouch; applySettings();
-  const mi = t.musicInfo;
-  audio.playMusic(t.music, mi.loopStart, mi.loopEnd, { fade: 1.0 });
-  audio.startEngine();
-  race.updateCamera(camera, 0.016, camera.aspect); // snap
-  camera.position.copy(race.camPos); camera.lookAt(race.camLook);
-  showMsg('', 0); $('#hLap').textContent = `LAP 1/${race.laps}`;
-  $('#hBest').textContent = save.best[t.id]?.lap ? `BEST ${fmt(save.best[t.id].lap)}` : '';
-  window.__race = race;
-}
-
-function showMsg(text, kind = 'pop', small = false) {
-  const m = $('#hMsg'); m.className = 'msg'; void m.offsetWidth; m.textContent = text;
-  if (text) m.className = 'msg ' + (kind || 'pop') + (small ? ' small' : '');
-}
-
-function makeMinimap(r) {
-  const p = r.path.p; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (const v of p) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); }
-  const S = 220, pad = 18, k = (S - pad * 2) / Math.max(x1 - x0, z1 - z0);
-  const ox = (S - (x1 - x0) * k) / 2, oz = (S - (z1 - z0) * k) / 2;
-  const toXY = (v) => [ox + (v.x - x0) * k, oz + (v.z - z0) * k];
-  const base = document.createElement('canvas'); base.width = base.height = S; const g = base.getContext('2d');
-  g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath(); p.forEach((v, i) => { const [x, y] = toXY(v); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath();
-  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 9; g.stroke(); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5; g.stroke();
-  return { base, toXY, ctx: $('#mini').getContext('2d') };
-}
-function drawMinimap() {
-  const { base, toXY, ctx } = mini; ctx.clearRect(0, 0, 220, 220); ctx.drawImage(base, 0, 0);
-  for (const k of race.karts) { const [x, y] = toXY(k.pos); ctx.beginPath(); ctx.arc(x, y, k.isPlayer ? 7 : 5, 0, 7); ctx.fillStyle = k.isPlayer ? '#ffe45c' : '#ff5c8a'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke(); }
-}
-
-function updateHud() {
-  const p = race.player, n = race.karts.length;
-  const set = (id, v, prop = 'textContent') => { if (hudCache[id] !== v) { hudCache[id] = v; $(id)[prop] = v; } };
-  set('#hPos', `${p.rank}<small>/${n}</small>`, 'innerHTML');
-  set('#hLap', `LAP ${Math.min(p.lap || 1, race.laps)}/${race.laps}`);
-  set('#hTime', race.state === 'countdown' ? '0:00.00' : fmt(p.finished ? p.finishTime : race.raceTime));
-  set('#hSpeed', `<b>${Math.round(Math.abs(p.speed) * 3.6)}</b><small>km/h</small>`, 'innerHTML');
-  const it = p.item; set('#hItemIcon', it ? `<img src="${items.icon(it)}" alt="">` : '', 'innerHTML');
-  $('#hItem').classList.toggle('has', !!it);
-  // N2O charge: the fill level of the touch N2O button
-  { const n = (Math.round(p.nitro) / 100).toFixed(2); if (hudCache.nw !== n) { hudCache.nw = n; nitroBtn.style.setProperty('--n', n); } }
-  nitroBtn.classList.toggle('full', p.nitro >= 99.5); nitroBtn.classList.toggle('burn', !!p.nitroOn); hud.classList.toggle('burn', !!p.nitroOn);
-  $('#hWrong').hidden = p.wrongWay < 1.2;
-  drawMinimap();
-}
-
-function handleRaceEvents() {
+function raceEvents() {
   const P = race.player;
   for (const e of race.events) {
+    const mine = !e.kart || e.kart === P;
     switch (e.type) {
-      case 'count': showMsg(String(e.n)); audio.sfx('sfx_count', { vol: 0.9 }); break;
-      case 'go': showMsg('GO!'); audio.sfx('sfx_go', { vol: 1 }); break;
-      case 'boost': if (e.kart === P) audio.sfx('sfx_boost', { vol: 0.8 }); break;
-      case 'driftlevel': if (e.kart === P) audio.sfx('sfx_star', { vol: 0.35, rate: 1 + 0.2 * P.drift.level }); break;
-      case 'pickup': audio.sfx('sfx_pickup', { vol: 0.9 }); break;
-      case 'useitem': audio.sfx(items.sfx(e.item), { vol: e.kart === P ? 0.85 : 0.4 }); break;
-      case 'frogged': audio.sfx('sfx_frog', { vol: e.kart === P ? 0.9 : 0.4 }); break;
-      case 'shieldhit': audio.sfx('sfx_hit', { vol: 0.5, rate: 1.8 }); break;
-      case 'star': audio.sfx('sfx_star', { vol: 0.9, rate: 0.9 }); break;
-      case 'explode': audio.sfx('sfx_bomb', { vol: clamp(1 - e.pos.distanceTo(P.pos) / 120, 0.1, 1) }); break;
-      case 'kartHit': case 'hit': audio.sfx('sfx_hit', { vol: e.kart === P ? 1 : 0.45 }); break;
+      case 'count': hud.count(e.n); break;
+      case 'go': hud.count(0); break;
+      case 'lap': hud.lap(e); break;
+      case 'pickup': hud.itemGiven(e.item); break;
+      case 'useitem': audio.sfx(items.sfx(e.item), { vol: mine ? 1 : 0.5, group: 'item' }); break;
+      case 'star': if (e.kart === P) { fpMusic = 1; playMusic('FullPower', { restart: true, toast: false }); } break;
+      case 'frogged': audio.sfx('sfx_frog', { vol: mine ? 1 : 0.5, group: 'item' }); break;
+      case 'explode': audio.sfx('sfx_bomb', { vol: clamp(1 - e.pos.distanceTo(P.pos) / 120, 0.1, 1), group: 'explosion' }); break;
+      case 'kartHit': case 'hit': audio.sfx('sfx_hit', { vol: mine ? 1 : 0.45 }); break;
       case 'bump': audio.sfx('sfx_hit', { vol: 0.35, rate: 1.6 }); break;
       case 'land': if (e.kart === P) audio.sfx('sfx_land', { vol: 0.8 }); break;
+      case 'boost': if (e.kart === P) audio.sfx('sfx_boost', { vol: 0.8 }); break;
       case 'splash': case 'fall': if (e.kart === P) audio.sfx('sfx_freeze', { vol: 0.7 }); break;
-      case 'lap': {
-        if (e.time <= (P.best + 1e-6)) { const prev = save.best[curTrack.id]?.lap ?? Infinity; if (e.time < prev) { save.best[curTrack.id] = { ...(save.best[curTrack.id] || {}), lap: e.time }; persist(); showMsg('NEW BEST LAP ' + fmt(e.time), 'pop', true); $('#hBest').textContent = `BEST ${fmt(e.time)}`; window.Nene?.toast?.('New best lap: ' + fmt(e.time)); break; } }
-        showMsg(fmt(e.time), 'pop', true); break;
-      }
-      case 'newlap': if (e.lap === race.laps) { showMsg('FINAL LAP!', 'pop', true); audio.sfx('sfx_count', { vol: 0.9, rate: 1.3 }); } break;
-      case 'playerfinish': showMsg(['', '1ST!', '2ND!', '3RD!'][e.place] || 'FINISH!', 'pop'); audio.sfx('sfx_go', { vol: 1 }); resultsT = 3.2;
-        { const b = save.best[curTrack.id] || {}; if (!b.race || P.finishTime < b.race) { save.best[curTrack.id] = { ...b, race: P.finishTime }; } persist(); }
-        break;
-      case 'respawned': showMsg('', 0); break;
+      case 'playerfinish': finished = true; resultsT = RESULTS_DELAY; break;
       default: break;
     }
   }
 }
 
-function togglePause(force) {
-  if (state !== 'race') return;
-  paused = force ?? !paused;
-  if (paused) {
-    audio.suspend(true);
-    const el = h('div', { class: 'scr' }, h('div', { class: 'panel glass' }, h('h2', {}, 'Paused'), h('div', { class: 'stack' },
-      h('button', { class: 'btn primary', onclick: () => togglePause(false) }, 'Resume'),
-      h('button', { class: 'btn', onclick: () => { togglePause(false); startRace(curTrack.id); } }, 'Restart'),
-      h('button', { class: 'btn', onclick: () => { screenSettings(() => { setScreen(pauseEl); }); } }, 'Settings'),
-      h('button', { class: 'btn', onclick: () => quitToMenu() }, 'Quit to menu'))));
-    pauseEl = el; setScreen(el); touchEl.hidden = true;
-  } else { audio.suspend(false); setScreen(null); touchEl.hidden = !input.isTouch; }
+// ------------------------------------------------------------------ results
+function estimateTime(k) {
+  if (k.finished) return k.finishTime;
+  const total = race.path.n * race.laps, done = Math.max(0.01, k.progress), t = Math.max(1, race.raceTime);
+  return t + Math.max(0, total - done) / (done / t) + 0.5;
 }
-let pauseEl = null;
-
-function quitToMenu() {
-  paused = false; audio.suspend(false); hud.hidden = true; touchEl.hidden = true; disposeRace(); state = 'track'; startMenuMusic(); setPreview(save.last.char); screenTrack();
-}
-
-function startMenuMusic() { const m = meta.menuMusic; audio.playMusic(m.file, m.loopStart, m.loopEnd, { fade: 1.2 }); }
-
-function showResults() {
-  state = 'results'; hud.hidden = true; touchEl.hidden = true; audio.stopEngine();
+function showRaceResults() {
+  const g = game, P = race.player; state = 'results'; finished = false; setTouch(false); audio.stopEngine();
   race.updateRanks();
-  const rows = race.order.map((k, i) => h('tr', { class: k.isPlayer ? 'me' : '' }, h('td', { class: 'r' }, String(i + 1)), h('td', {}, k.name), h('td', { class: 't' }, k.finished ? fmt(k.finishTime) : 'DNF')));
-  const P = race.player, place = race.order.indexOf(P) + 1, best = save.best[curTrack.id] || {};
-  const m = meta.resultsMusic; audio.playMusic(m.file, m.loopStart, m.loopEnd, { fade: 0.8 });
-  const el = h('div', { class: 'scr' }, h('div', { class: 'results glass' },
-    h('p', { class: 'big' }, ['', '1st place!', '2nd place', '3rd place'][place] || `${place}th place`),
-    h('div', {}, `${curTrack.name} · ${race.laps} lap${race.laps > 1 ? 's' : ''}${best.lap ? ` · best lap ${fmt(best.lap)}` : ''}`),
-    h('table', {}, rows),
-    h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: () => { sfxClick(); quitToMenu(); } }, 'Circuits'), h('div', { class: 'grow' }), h('button', { class: 'btn primary', onclick: () => { sfxClick(); startRace(curTrack.id); } }, 'Race again'))));
-  setScreen(el);
+  const order = race.karts.map((k) => ({ k, t: estimateTime(k) }))
+    .sort((a, b) => (a.k.finished && b.k.finished ? a.t - b.t : a.k.finished ? -1 : b.k.finished ? 1 : a.t - b.t));
+  const n = order.length;
+  const rows = order.map(({ k, t }, i) => {
+    const r = g.lineup[race.karts.indexOf(k)], pts = raceScore(i, n);
+    if (g.mode === 'GrandPrix') r.points += pts; else r.points = pts;
+    return { char: r.char, skin: r.skin, vehicle: r.vehicle, name: r.name, rank0: i, time: t, score: r.points, diff: pts, colors: r.colors, isPlayer: k === P, human: k === P };
+  });
+  // Time Trials: TimeTrials.FinishGame keeps the best total per circuit (tt.save)
+  if (g.mode === 'TimeTrials') {
+    const sc = UI.data.Circuits[g.circuits[g.idx]]._scene, prev = save.tt[sc];
+    if (!prev || P.finishTime < prev.total) { save.tt[sc] = { total: P.finishTime, laps: P.lapTimes.slice(0, race.laps), char: g.lineup[0].char, vehicle: g.lineup[0].vehicle }; persist(); }
+    if (sc === 'mountains' && P.finishTime <= AYA_TIME) unlock('aya');
+  }
+  hud.end();
+  hud.showResults(rows, { scoreboard: g.mode !== 'TimeTrials' });
+  playMusic('Results');
+}
+function updateResults(dt) {
+  if (race) { race.update(dt, { steer: 0, accel: 0, brake: 0, drift: false }); race.updateCamera(camera, dt, camera.aspect); renderer.render(raceScene, camera); }
+  if (hud.updateResults(dt, input) !== 'next') return;
+  hud.hideResults();
+  const g = game;
+  if (g.mode === 'GrandPrix' && g.idx < g.circuits.length - 1) { g.idx++; runCircuit(); return; }
+  if (g.mode === 'GrandPrix') { showCeremony(); return; }
+  startSelection(g.mode);
+}
+
+function unlock(id) {
+  if (save.unlocks[id]) return; save.unlocks[id] = true; persist();
+  hud.unlocked(id === 'aya' ? 'Aya' : 'Frog', id === 'aya' ? 'UNLOCKED_AYA' : 'UNLOCKED_FROG');
+}
+
+// ------------------------------------------------------------------ Grand Prix ceremony (the ceremony scene's canvas)
+let cer = null;
+async function showCeremony() {
+  const g = game; disposeRace(); state = 'ceremony'; input.consume();
+  const ranked = g.lineup.slice().sort((a, b) => b.points - a.points), place = ranked.indexOf(g.lineup[0]);
+  if (!ceremonyCv) ceremonyCv = await loadCanvas('ceremony', { z: 40, root: app.uiRoot });
+  const cv = ceremonyCv; cv.show(true);
+  const ct = cv.find('CompleteText'), pt = cv.find('PlayerText');
+  if (ct) ct.setTr(['GP_1PLACE', 'GP_2PLACE', 'GP_3PLACE'][place] || 'GP_LOSE');
+  if (pt) pt.setText(g.lineup[0].name);
+  // the podium: the cup's top three racers
+  cer = { scene: new THREE.Scene(), t: 0 };
+  applyEnv(cer.scene, { env: MENU_ENV });
+  const podium = await Promise.all(ranked.slice(0, 3).map((r) => Fumos.racer(UI.data, { char: r.char, skin: r.skin, vehicle: r.vehicle }).catch(() => null)));
+  if (state !== 'ceremony' || !cer) return;
+  const base = u2t(MENU_SPOTS[0].p), spots = [[0, 0, 0], [1.3, 0, 0.6], [-1.3, 0, 0.6]];
+  podium.forEach((r, i) => { if (!r) return; r.group.position.copy(base).add(new THREE.Vector3(...spots[i])); r.group.rotation.y = Math.PI; cer.scene.add(r.group); });
+  if (menuScene.userData.track) cer.scene.add(menuScene.userData.track.clone());
+  cer.look = base.clone().add(new THREE.Vector3(0, 0.45, 0));
+  playMusic('GrandPrixCeremony');
+}
+function updateCeremony(dt) {
+  if (cer && cer.look) {
+    cer.t += dt;
+    camera.fov = 35; camera.position.copy(cer.look).add(new THREE.Vector3(Math.sin(cer.t * 0.15) * 0.8, 0.55, -5.2)); camera.lookAt(cer.look); camera.updateProjectionMatrix();
+    renderer.render(cer.scene, camera);
+  } else renderer.clear();
+  if (input.hit('ok') || input.hit('cancel')) { app.sfx('sfx_menu_select'); ceremonyCv.show(false); cer = null; toMenu('race'); }
+}
+
+// ------------------------------------------------------------------ touch controls (the only addition to the original's controls)
+function setTouch(on) { $('#touch').hidden = !(on && isTouch); }
+for (const b of document.querySelectorAll('#touch [data-h]')) {
+  const a = b.dataset.h;
+  const down = (e) => { e.preventDefault(); unlockAudio(); b.classList.add('on'); input.hold(a, true); try { b.setPointerCapture(e.pointerId); } catch { /* */ } };
+  const up = (e) => { e.preventDefault(); b.classList.remove('on'); input.hold(a, false); };
+  b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+}
+for (const b of document.querySelectorAll('#touch [data-p]')) {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); input.press(b.dataset.p); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120); });
 }
 
 // ------------------------------------------------------------------ main loop
-let last = performance.now(), fpsAcc = 0, fpsN = 0, fpsT = 0, tAdapt = 0;
+let last = performance.now(), fAcc = 0, fN = 0, splashT = 0;
+function tune(dt) {
+  fAcc += dt; fN++;
+  if (fAcc < 2) return;
+  const fps = fN / fAcc; fAcc = 0; fN = 0;
+  if (fps < 40 && pixelRatio > 0.65) { pixelRatio = Math.max(0.65, pixelRatio - 0.15); resize(); }
+  else if (fps > 58 && pixelRatio < prMax) { pixelRatio = Math.min(prMax, pixelRatio + 0.1); resize(); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  // adaptive resolution
-  fpsAcc += dt; fpsN++; fpsT += dt;
-  if (fpsT > 2) {
-    const fps = fpsN / fpsAcc; fpsAcc = fpsN = 0; fpsT = 0;
-    if (save.settings.quality === 'auto' && (state === 'race')) {
-      if (fps < 40 && pixelRatio > 0.65) { pixelRatio = Math.max(0.65, pixelRatio - 0.15); resize(); }
-      else if (fps > 58 && pixelRatio < prMax) { pixelRatio = Math.min(prMax, pixelRatio + 0.1); resize(); }
-    }
+  // like Unity's maximum delta time: the game keeps real time down to 10 frames a second (physics sub-steps)
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  input.update(dt);
+  updateTweens(dt);
+  switch (state) {
+    case 'splash':
+      splashT += dt; renderer.clear();
+      if (splashT >= SPLASH_LEN) { splash.show(false); toMenu('main'); }
+      break;
+    case 'menu': menu.update(dt); if (post) post.render(menuScene, menuCam); else renderer.render(menuScene, menuCam); break;
+    case 'select': renderer.clear(); sel.update(dt); break;
+    case 'loading': loadT += dt; loadPivot.position.y = Math.sin(loadT * LOADING.rate) * LOADING.amp; renderer.render(loadScene, loadCam); break;
+    case 'race': updateRace(dt); break;
+    case 'results': updateResults(dt); break;
+    case 'ceremony': updateCeremony(dt); break;
+    default: renderer.clear();
   }
-  if (state === 'race' && race) {
-    const inp = input.read();
-    if (inp.pause) togglePause();
-    if (!paused) {
-      if (inp.item && race.state !== 'countdown') race.useItem(race.player, inp.steer === 0 && inp.brake > 0.5);
-      race.update(dt, inp);
-      handleRaceEvents();
-      race.updateCamera(camera, dt, camera.aspect);
-      updateHud();
-      const p = race.player; audio.updateEngine(clamp(Math.abs(p.speed) / T.vmax, 0, 1.3), inp.accel, p.drift.on, !!(p.surface & 1));
-      if (resultsT > 0) { resultsT -= dt; if (resultsT <= 0) showResults(); }
-      if (race.over && state === 'race') showResults();
-    }
-    renderer.render(raceScene, camera);
-  } else if (state === 'results' && race) {
-    race.update(dt, { steer: 0, accel: 0, brake: 0, drift: false });
-    race.updateCamera(camera, dt, camera.aspect);
-    renderer.render(raceScene, camera);
-  } else if (models && state !== 'boot' && state !== 'loading') {
-    input.read(); drawMenu(dt);
-  } else { renderer.clear(); }
 }
 
 // ------------------------------------------------------------------ boot
 async function boot() {
-  resize(); applySettings();
-  const load = h('i'); const lbl = h('div', { class: 'sub' }, 'Loading…');
-  setScreen(h('div', { class: 'scr title' }, h('div', { class: 'logo' }, 'TOUHOU', h('br'), 'FUMO RACING'), lbl, h('div', { class: 'load' }, load)));
+  resize(); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
   requestAnimationFrame(frame);
+  const status = $('#boot p');
   try {
-    if (typeof DecompressionStream === 'undefined') throw new Error('This browser is too old (no DecompressionStream). Please update it.');
-    const gl = renderer.getContext(); if (!gl) throw new Error('WebGL is not available.');
-    load.style.width = '10%';
-    meta = await (await fetch('assets/tracks.json')).json(); trackList = meta.tracks;
-    for (const t of trackList) t.heavy = t.id === 'mistylake' || t.id === 'mountains';
-    load.style.width = '30%';
-    models = await loadModels('assets/karts', { renderer });
-    items = await Items.load('assets/items', renderer);
-    load.style.width = '85%';
-    makePortraits();
-    load.style.width = '100%';
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser is too old to run the game (no DecompressionStream).');
+    if (!renderer.getContext()) throw new Error('WebGL is not available.');
+    await UI.load();
+    if (save.lang) UI.setLang(save.lang);
+    else if (window.Nene && Nene.inLauncher) { try { const u = await Promise.race([Nene.ready, new Promise((r) => setTimeout(r, 1500))]); if (u && u.lang === 'es') UI.setLang('es'); } catch { /* */ } }
+    const [meta] = await Promise.all([
+      fetch('assets/tracks.json').then((r) => r.json()),
+      Fumos.init(renderer), document.fonts.load('32px Alphakind'), document.fonts.load('16px "Liberation Sans"'),
+    ]);
+    tracks = meta.tracks;
+    const [it, mt] = await Promise.all([
+      Items.load('assets/items', renderer), loadTrack('assets/tracks/menu', { renderer }),
+      hud.load(), menu.load(), sel.load(),
+    ]);
+    items = it; applyEnv(menuScene, { env: MENU_ENV }); menuScene.add(mt.group); menuScene.userData.track = mt.group;
+    try {
+      if (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')) { post = new Post(renderer, { lite: isTouch }); post.setProfile(MENU_PP); }
+    } catch (e) { console.warn('post-processing off', e); post = null; }
+    splash = await loadCanvas('splash', { z: 50, root: app.uiRoot }); splash.show(false);
   } catch (e) {
-    console.error(e); lbl.textContent = e.message || String(e); load.style.background = '#ff5470'; return;
+    console.error(e); status.textContent = e.message || String(e); return;
   }
-  if (window.Nene) { try { await Promise.race([Nene.ready, new Promise((r) => setTimeout(r, 1500))]); } catch { /* standalone */ } }
-  setPreview(save.last.char);
-  screenTitle();
+  // browsers only start sound after a click or a key press
+  if (!audio.ready) {
+    $('#tap').hidden = false;
+    await new Promise((ok) => { const go = () => { removeEventListener('pointerdown', go); removeEventListener('keydown', go); ok(); }; addEventListener('pointerdown', go); addEventListener('keydown', go); });
+    unlockAudio();
+  }
+  $('#boot').hidden = true;
+  // splash: the logo, then the disclaimer (Logo / Text (TMP) alpha animation), with its music
+  state = 'splash'; splashT = 0; splash.show(true);
+  const walk = (n) => { n.autoPlay(); n.kids.forEach(walk); }; walk(splash.root);
+  audio.playMusic('music_splash', 0, 0, { loop: false, fade: 0.01 });
+  input.consume();
   window.__ready = true;
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused) togglePause(true); });
-if (window.Nene) Nene.onVisibility((v) => { if (!v && state === 'race' && !paused) togglePause(true); audio.suspend(!v); });
-addEventListener('contextmenu', (e) => e.preventDefault());
-// first tap anywhere unlocks audio on mobile
-addEventListener('pointerdown', () => audio.unlock(), { once: false, passive: true });
-$('#hPause').addEventListener('click', () => togglePause(true));
+
+// launcher hooks
+if (window.Nene) {
+  Nene.onSave(() => JSON.parse(JSON.stringify(save)));
+  Nene.onLoad((s) => { mergeSave(s); persist(); for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v); if (save.lang) UI.setLang(save.lang); });
+  Nene.onVisibility((v) => { if (!v && state === 'race' && !paused && race) setPaused(true); audio.suspend(!v); });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused && race) setPaused(true); });
 boot();

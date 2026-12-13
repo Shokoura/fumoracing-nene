@@ -3,3 +3,4 @@ node_modules/
 out/
 ex/
 shots/
+__pycache__/
