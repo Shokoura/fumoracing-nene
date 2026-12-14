@@ -12,11 +12,20 @@ async function fetchBin(url) {
   return await res.arrayBuffer();
 }
 
-function loadTexture(url, renderer, { srgb = true, repeat = true } = {}) {
+function loadTexture(url, renderer, { srgb = true, repeat = true, filter, aniso = 1, mips = true } = {}) {
   return new Promise((resolve, reject) => {
     new THREE.TextureLoader().load(url, (t) => {
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(4, renderer?.capabilities.getMaxAnisotropy() || 1); }
+      if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      if (filter === undefined) { if (repeat) t.anisotropy = Math.min(4, renderer?.capabilities.getMaxAnisotropy() || 1); }
+      else {
+        // sampled as the original imports it: point, bilinear (no blending between mip levels) or trilinear filtering,
+        // with the texture's own anisotropy level (1: none)
+        t.magFilter = filter === 0 ? THREE.NearestFilter : THREE.LinearFilter;
+        t.minFilter = !mips ? t.magFilter : filter === 0 ? THREE.NearestMipmapNearestFilter : filter === 1 ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter;
+        t.generateMipmaps = mips;
+        t.anisotropy = aniso > 1 ? Math.min(aniso, renderer?.capabilities.getMaxAnisotropy() || 1) : 1;
+      }
       resolve(t);
     }, undefined, reject);
   });
@@ -61,6 +70,100 @@ function lightmapped(base, lm, intensity) {
   };
   m.customProgramCacheKey = () => prevKey.call(base) + '|lm' + (mask ? 1 : 0) + (dir ? 1 : 0);
   return m;
+}
+
+// Light-probe lighting of the renderers the original lights with probes: their ambient is the baked probe lighting
+// interpolated at the renderer (SH sets packed 7 texels each into uProbeSH, chosen by the probeId attribute, 1-based;
+// 0 keeps the scene's ambient), evaluated per vertex as Unity's ShadeSH9 does with the Unity-space normal.
+const PROBE_ROW = 64;
+function probeLit(base, shTex, k) {
+  const m = base.clone();
+  const prev = base.onBeforeCompile, prevKey = base.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) {
+    prev.call(this, sh, r);
+    Object.assign(sh.uniforms, { uProbeSH: { value: shTex }, uProbeK: { value: k } });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float probeId; uniform highp sampler2D uProbeSH; uniform float uProbeK; varying vec4 vProbe;')
+      .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+	vProbe = vec4( 0.0 );
+	int pid = int( probeId + 0.5 ) - 1;
+	if ( pid >= 0 ) {
+		vec3 wn = normalize( ( vec4( transformedNormal, 0.0 ) * viewMatrix ).xyz );
+		vec3 n = vec3( - wn.x, wn.y, wn.z );
+		ivec2 b = ivec2( ( pid % ${PROBE_ROW} ) * 7, pid / ${PROBE_ROW} );
+		vec4 l1 = vec4( 1.0, n.y, n.z, n.x ), l2 = vec4( n.x * n.y, n.y * n.z, 3.0 * n.z * n.z - 1.0, n.x * n.z );
+		vec3 c = vec3( dot( texelFetch( uProbeSH, b, 0 ), l1 ) + dot( texelFetch( uProbeSH, b + ivec2( 1, 0 ), 0 ), l2 ),
+			dot( texelFetch( uProbeSH, b + ivec2( 2, 0 ), 0 ), l1 ) + dot( texelFetch( uProbeSH, b + ivec2( 3, 0 ), 0 ), l2 ),
+			dot( texelFetch( uProbeSH, b + ivec2( 4, 0 ), 0 ), l1 ) + dot( texelFetch( uProbeSH, b + ivec2( 5, 0 ), 0 ), l2 ) )
+			+ texelFetch( uProbeSH, b + ivec2( 6, 0 ), 0 ).rgb * ( n.x * n.x - n.y * n.y );
+		vProbe = vec4( max( c, 0.0 ) * uProbeK, 1.0 );
+	}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vProbe;')
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n#if defined( RE_IndirectDiffuse )\n\tif ( vProbe.w > 0.5 ) irradiance = vProbe.rgb;\n#endif');
+  };
+  m.customProgramCacheKey = () => prevKey.call(base) + '|pr';
+  return m;
+}
+/** the probe SH sets as a float texture: per set, the red, green and blue coefficients 0-3 and 4-7, then the three 8s */
+function probeTexture(sets, n) {
+  const rows = Math.ceil(n / PROBE_ROW), data = new Float32Array(PROBE_ROW * 7 * rows * 4);
+  for (let k = 0; k < n; k++) {
+    const s = sets.subarray(k * 27, k * 27 + 27), o = ((Math.floor(k / PROBE_ROW) * PROBE_ROW * 7) + (k % PROBE_ROW) * 7) * 4;
+    for (let c = 0; c < 3; c++) for (let i = 0; i < 8; i++) data[o + c * 8 + i] = s[c * 9 + i];
+    data[o + 24] = s[8]; data[o + 25] = s[17]; data[o + 26] = s[26];
+  }
+  const t = new THREE.DataTexture(data, PROBE_ROW * 7, rows, THREE.RGBAFormat, THREE.FloatType);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
+  return t;
+}
+/** Unity's light probe interpolation for moving objects: the probes of the tetrahedron holding a point, by its
+ * barycentric weights (found by walking from the last cell; outside every cell the weights are clamped) */
+function probeSampler(buf, P) {
+  const pos = new Float32Array(buf, P.pos, P.n * 3), sh = new Float32Array(buf, P.sh, P.n * 27);
+  const idx = P.big ? new Uint32Array(buf, P.idx, P.cells * 4) : new Uint16Array(buf, P.idx, P.cells * 4);
+  const nb = new Int32Array(buf, P.nb, P.cells * 4);
+  const inv = new Float32Array(P.cells * 9), done = new Uint8Array(P.cells), w = new Float64Array(4);
+  let last = -1;
+  function bary(t, x, y, z) {
+    const d = idx[t * 4 + 3] * 3;
+    if (!done[t]) {   // inverse of the matrix whose columns are the first three corners minus the fourth
+      const a = [];
+      for (let k = 0; k < 3; k++) { const q = idx[t * 4 + k] * 3; a.push(pos[q] - pos[d], pos[q + 1] - pos[d + 1], pos[q + 2] - pos[d + 2]); }
+      const m = new THREE.Matrix3().set(a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]).invert();
+      inv.set(m.elements, t * 9); done[t] = 1;
+    }
+    const e = inv, o = t * 9, px = x - pos[d], py = y - pos[d + 1], pz = z - pos[d + 2];   // column-major
+    w[0] = e[o] * px + e[o + 3] * py + e[o + 6] * pz;
+    w[1] = e[o + 1] * px + e[o + 4] * py + e[o + 7] * pz;
+    w[2] = e[o + 2] * px + e[o + 5] * py + e[o + 8] * pz;
+    w[3] = 1 - w[0] - w[1] - w[2];
+    return Math.min(w[0], w[1], w[2], w[3]);
+  }
+  return {
+    /** the interpolated SH (27 floats, Unity's form, see probeLit) at a point in three space */
+    sample(p, out) {
+      let t = last;
+      if (t < 0) {   // first call: the best cell overall
+        let best = -Infinity;
+        for (let c = 0; c < P.cells; c++) { const m = bary(c, p.x, p.y, p.z); if (m > best) { best = m; t = c; } }
+      }
+      for (let step = 0; step < 96; step++) {
+        bary(t, p.x, p.y, p.z);
+        let k = 0; for (let i = 1; i < 4; i++) if (w[i] < w[k]) k = i;
+        if (w[k] >= -1e-4 || nb[t * 4 + k] < 0) break;
+        t = nb[t * 4 + k];
+      }
+      last = t; bary(t, p.x, p.y, p.z);
+      let sum = 0; for (let i = 0; i < 4; i++) { w[i] = Math.max(0, w[i]); sum += w[i]; }
+      out.fill(0);
+      for (let i = 0; i < 4; i++) {
+        const k = w[i] / (sum || 1), q = idx[t * 4 + i] * 27;
+        if (k) for (let j = 0; j < 27; j++) out[j] += sh[q + j] * k;
+      }
+      return out;
+    },
+  };
 }
 
 
@@ -183,7 +286,7 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
   onProgress?.(0.1);
   const buf = await fetchBin(`${base}/geo.bin.gz`);
   onProgress?.(0.4);
-  const texs = await Promise.all(info.textures.map((t) => loadTexture(`${base}/${t.file}`, renderer, { srgb: !t.linear }).catch(() => null)));
+  const texs = await Promise.all(info.textures.map((t) => loadTexture(`${base}/${t.file}`, renderer, { srgb: !t.linear, filter: t.filter, aniso: t.aniso, mips: !t.nomips }).catch(() => null)));
   const lms = await Promise.all((info.lightmaps || []).map(async (l) => {
     if (!l || !l.light) return null;
     const [light, mask, dir] = await Promise.all([
@@ -222,8 +325,16 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
   const lmIntensity = (info.lmScale || 1) * LIGHT_K;
   const variants = new Map();
   /** material mi, lightmapped with lightmap li when li >= 0 */
-  const matFor = (mi, li) => {
-    if (!(li >= 0) || !lms[li] || info.materials[mi].unlit) return mats[mi];
+  const P = info.probes;
+  const probeTex = P && P.sets ? probeTexture(new Float32Array(buf, P.setsh, P.sets * 27), P.sets) : null;
+  const probeMats = new Map();
+  const matFor = (mi, li, pr = false) => {
+    if (info.materials[mi].unlit) return mats[mi];
+    if (!(li >= 0) || !lms[li]) {
+      if (!pr || !probeTex) return mats[mi];
+      if (!probeMats.has(mi)) probeMats.set(mi, probeLit(mats[mi], probeTex, LIGHT_K));
+      return probeMats.get(mi);
+    }
     const k = mi + ':' + li;
     if (!variants.has(k)) variants.set(k, lightmapped(mats[mi], lms[li], lmIntensity));
     return variants.get(k);
@@ -238,20 +349,22 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
     for (let i = 0; i < n; i++) { nor[i * 3] = nor4[i * 4] / 127; nor[i * 3 + 1] = nor4[i * 4 + 1] / 127; nor[i * 3 + 2] = nor4[i * 4 + 2] / 127; }
     const uv = new Float32Array(buf, m.uv, n * 2);
     const uv1 = m.uv1 ? new Uint16Array(buf, m.uv1, n * 2) : null;
-    return { rec: m, pos, nor, uv, uv1 };
+    const probe = m.probe && probeTex ? new Uint16Array(buf, m.probe, n) : null;   // static batches: per-vertex probe sets
+    return { rec: m, pos, nor, uv, uv1, probe };
   });
 
   const castOf = (si, j) => (info.castsets ? info.castsets[si][j] : 1);
   /** the geometry of mesh mi with material set si: one entry per value of the cast-shadow flag of its groups */
-  function geometryFor(mi, si) {
+  function geometryFor(mi, si, pr = false) {
     const m = meshes[mi], matset = info.matsets[si], lmset = info.lmsets?.[si];
+    pr = pr || !!m.probe;
     const byCast = [[], []];
     m.rec.groups.forEach((gr, i) => {
       const [off, cnt] = gr;
       const j = Math.min(i, matset.length - 1), mat = matset[j];
       if (!cnt || mat < 0) return;
       const arr = m.rec.big ? new Uint32Array(buf, off, cnt) : new Uint16Array(buf, off, cnt);
-      byCast[castOf(si, j) ? 1 : 0].push({ arr, mat: matFor(mat, m.uv1 && lmset ? lmset[j] : -1) });
+      byCast[castOf(si, j) ? 1 : 0].push({ arr, mat: matFor(mat, m.uv1 && lmset ? lmset[j] : -1, pr) });
     });
     const out = [];
     byCast.forEach((parts, cast) => {
@@ -261,6 +374,7 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
       if (m.uv1) g.setAttribute('uv1', new THREE.BufferAttribute(m.uv1, 2, true));
+      if (m.probe) g.setAttribute('probeId', new THREE.BufferAttribute(m.probe, 1));
       const total = parts.reduce((t, p) => t + p.arr.length, 0);
       const idx = m.rec.big || m.rec.n > 65535 ? new Uint32Array(total) : new Uint16Array(total);
       let p = 0;
@@ -285,6 +399,7 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
   const instSet = new Uint16Array(buf, info.inst.set, n);
   const instMat = new Float32Array(buf, info.inst.mat, n * 16);
   const instLm = info.inst.lmst ? new Float32Array(buf, info.inst.lmst, n * 4) : null;
+  const instProbe = info.inst.probe && probeTex ? new Uint16Array(buf, info.inst.probe, n) : null;
   const plainLm = (i) => !instLm || (instLm[i * 4] === 1 && instLm[i * 4 + 1] === 1 && instLm[i * 4 + 2] === 0 && instLm[i * 4 + 3] === 0);
   const group = new THREE.Group();
   const buckets = new Map();
@@ -309,12 +424,13 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
     base.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
     base.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
     if (m.uv1) base.setAttribute('uv1', new THREE.BufferAttribute(m.uv1, 2, true));
+    if (m.probe) base.setAttribute('probeId', new THREE.BufferAttribute(m.probe, 1));
     const slots = []; const slotOf = new Map();
     const cells = new Map();
     rec.groups.forEach((gr, gi) => {
       const [off, cnt] = gr; const j = Math.min(gi, matset.length - 1);
       if (!cnt || matset[j] < 0) return;
-      const mat = matFor(matset[j], m.uv1 && lmset ? lmset[j] : -1), cast = castOf(si, j) ? 1 : 0;
+      const mat = matFor(matset[j], m.uv1 && lmset ? lmset[j] : -1, !!m.probe), cast = castOf(si, j) ? 1 : 0;
       if (!slotOf.has(mat)) { slotOf.set(mat, slots.length); slots.push(mat); }
       const slot = slotOf.get(mat);
       const arr = rec.big ? new Uint32Array(buf, off, cnt) : new Uint16Array(buf, off, cnt);
@@ -362,9 +478,10 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       }
       continue;
     }
-    for (const { geometry, materials, cast } of geometryFor(b.mi, b.si)) {
+    const pr = !!instProbe && b.mats.some((i) => instProbe[i]);
+    for (const { geometry, materials, cast } of geometryFor(b.mi, b.si, pr)) {
       let obj;
-      if (b.mats.length === 1 && plainLm(b.mats[0])) {
+      if (b.mats.length === 1 && plainLm(b.mats[0]) && !pr) {
         obj = new THREE.Mesh(geometry, materials.length === 1 ? materials[0] : materials);
         obj.matrixAutoUpdate = false;
         obj.matrix.fromArray(instMat, b.mats[0] * 16).transpose();
@@ -376,6 +493,7 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
         const st = new Float32Array(b.mats.length * 4);
         b.mats.forEach((ii, k) => { if (instLm) st.set(instLm.subarray(ii * 4, ii * 4 + 4), k * 4); else st.set([1, 1, 0, 0], k * 4); });
         geometry.setAttribute('instLmST', new THREE.InstancedBufferAttribute(st, 4));
+        if (pr) geometry.setAttribute('probeId', new THREE.InstancedBufferAttribute(Float32Array.from(b.mats, (i) => instProbe[i]), 1));
         obj.computeBoundingSphere();
       }
       obj.frustumCulled = true; obj.castShadow = cast; obj.receiveShadow = true;
@@ -387,5 +505,6 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
   const cn = info.collision.n;
   const collision = { n: cn, tri: new Float32Array(buf, info.collision.tri, cn * 9), tag: new Uint8Array(buf, info.collision.tag, cn) };
   onProgress?.(1);
-  return { group, info, collision, gameplay: info.gameplay, drawCalls };
+  const probes = P && P.cells ? probeSampler(buf, P) : null;
+  return { group, info, collision, gameplay: info.gameplay, drawCalls, probes };
 }

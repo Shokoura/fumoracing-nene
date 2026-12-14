@@ -8,7 +8,7 @@ import { Input } from './input.js';
 import { Fumos } from './fumos.js';
 import { Items, ITEM_SFX } from './items.js';
 import { loadTrack } from './track.js';
-import { applyEnv, updateSunShadow, LIGHT_K } from './env.js';
+import { applyEnv, updateSunShadow, setProbe, LIGHT_K } from './env.js';
 import { Race } from './race.js';
 import { Hud, raceScore } from './hud.js';
 import { Menu } from './menu.js';
@@ -86,6 +86,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPre
 renderer.setClearColor(0x000000, 1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;   // the sun's real-time shadow in races
 let lowPerf = false;   // set when even the lowest resolution runs slowly: the next races go without real-time shadows and post-processing
+let raceProbes = null; // the circuit's baked light probes (see renderRace)
 let racePP = false;    // the race is drawn through the race camera's post-processing
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
 const menuCam = new THREE.PerspectiveCamera(MENU_CAM.fov, 1, 0.05, 2000);
@@ -266,7 +267,7 @@ async function runCircuit() {
     ]);
   } catch (e) { console.error(e); showLoading(false); toMenu('main'); return; }
   if (state !== 'loading' || game !== g) return;
-  raceScene = new THREE.Scene(); applyEnv(raceScene, info, { shadows: !lowPerf }); raceScene.add(track.group);
+  raceScene = new THREE.Scene(); applyEnv(raceScene, info, { shadows: !lowPerf, probes: !!track.probes }); raceScene.add(track.group); raceProbes = track.probes;
   racePP = !!post && !lowPerf;
   if (racePP) post.setProfile({ bloom: RACE_BLOOM, grading: { hdr: true, ...(RACE_GRADING[scene] || {}) } });
   camera.far = info.far || 1500; camera.updateProjectionMatrix();
@@ -296,8 +297,11 @@ function setPaused(on) {
   setTouch(!on);
   input.consume();
 }
+const probeSH = new Float32Array(27), probeAt = new THREE.Vector3();
 function renderRace() {
   updateSunShadow(raceScene, camera);
+  // the karts' light probe lighting, interpolated where the player's kart is (around the middle of its bounds)
+  if (raceProbes && race && race.player) setProbe(raceScene, raceProbes.sample(probeAt.copy(race.player.pos).setY(race.player.pos.y + 0.6), probeSH));
   if (racePP && post) post.render(raceScene, camera); else renderer.render(raceScene, camera);
 }
 function updateRace(dt) {

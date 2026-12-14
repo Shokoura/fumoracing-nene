@@ -14,7 +14,7 @@ export const lightColor = (c, k) => new THREE.Color(g2l(c[0] * k), g2l(c[1] * k)
 export const SHADOW = { distance: 75, mapSize: 512 };
 export const SHADOW_FADE = { value: new THREE.Vector2(0, 1) };   // lightmapped surfaces: baked shadow weight = saturate(distance * x + y)
 
-export function applyEnv(scene, t, { shadows = false } = {}) {
+export function applyEnv(scene, t, { shadows = false, probes = false } = {}) {
   const e = t.env;
   if (!e) {
     scene.background = new THREE.Color(t.sky); scene.fog = new THREE.FogExp2(new THREE.Color(t.fog[1]), t.fog[0]);
@@ -34,7 +34,9 @@ export function applyEnv(scene, t, { shadows = false } = {}) {
     });
   } else scene.background = srgb(e.sky.tint);
   const a = e.ambient, amb = a.intensity * LIGHT_K;
-  if (a.mode === 3) {
+  if (probes) {   // baked light probes: moving objects take theirs at the player's kart (see setProbe)
+    const lp = new THREE.LightProbe(); scene.add(lp); scene.userData.probe = lp;
+  } else if (a.mode === 3) {
     const c = srgb(a.sky).multiplyScalar(amb); scene.add(new THREE.AmbientLight(c, 1));
   } else {
     const ground = srgb(a.equator).lerp(srgb(a.ground), 0.5);
@@ -54,6 +56,16 @@ export function applyEnv(scene, t, { shadows = false } = {}) {
       scene.userData.sun = sun;
     }
   }
+}
+
+// Unity's premultiplied L2 SH of a light probe (27 floats, red, green, blue; ambient(n) = s0 + s1 y + s2 z + s3 x
+// + s4 xy + s5 yz + s6 (3z^2 - 1) + s7 xz + s8 (x^2 - y^2) in Unity space) as the radiance SH of a three.js LightProbe
+// in three space (X mirrored): three's irradiance divided by pi equals Unity's ambient, times LIGHT_K
+const SH_K = [1 / 0.886227, 1 / 1.023328, 1 / 1.023328, -1 / 1.023328, -1 / 0.858086, 1 / 0.858086, 3 / 0.743125, -1 / 0.858086, 1 / 0.429043];
+export function setProbe(scene, s) {
+  const lp = scene.userData.probe; if (!lp) return;
+  const c = lp.sh.coefficients;
+  for (let i = 0; i < 9; i++) c[i].set(s[i] * SH_K[i] * LIGHT_K, s[9 + i] * SH_K[i] * LIGHT_K, s[18 + i] * SH_K[i] * LIGHT_K);
 }
 
 // Fits the sun's shadow map around the part of the view within the shadow distance (Unity's stable fit: a sphere around

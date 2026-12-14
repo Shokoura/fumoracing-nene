@@ -8,6 +8,7 @@ Output (three.js right-handed coordinates, X mirrored from Unity):
   geo.bin      geometry + instance matrices + collision triangles
   tex/N.webp   textures
   lm/N_light.webp, lm/N_dir.webp, lm/N_mask.webp   baked lightmaps of the scene (see lightmaps())
+  the baked light probes (positions, SH, tetrahedra) and the probe lighting of every probe-lit renderer (see probes())
 """
 import sys, os, json, struct, math, argparse, collections, hashlib
 import numpy as np
@@ -78,6 +79,8 @@ class Exporter:
         self.castsets = []        # per matset: 1 where the group's renderer casts the sun's shadow
         self.matset_key = {}
         self.inst_mesh = []; self.inst_set = []; self.inst_mat = []; self.inst_lmst = []
+        self.inst_probe = []       # per instance: 1 + its light probe set, 0 where it is not lit by probes
+        self.probe_reqs = []; self.probe_sets = []; self.probe_set_key = {}
         self.blob = bytearray()
         self.stats = collections.Counter()
         self.static_batches = {}
@@ -128,6 +131,11 @@ class Exporter:
         img.save(os.path.join(self.out, fn), 'WEBP', quality=78, method=5)
         rec = {'file': fn, 'alpha': bool(has_a), 'name': t.m_Name, 'w': img.size[0], 'h': img.size[1]}
         if getattr(t, 'm_ColorSpace', 1) == 0: rec['linear'] = True   # sampled without sRGB decoding (masks, AO)
+        # the texture's sampling as imported: filter mode (0 point, 1 bilinear, 2 trilinear), anisotropy level, mipmaps
+        ts = getattr(t, 'm_TextureSettings', None)
+        if ts is not None:
+            rec['filter'] = int(getattr(ts, 'm_FilterMode', 1)); rec['aniso'] = int(getattr(ts, 'm_Aniso', 1))
+        if getattr(t, 'm_MipCount', 2) <= 1: rec['nomips'] = True
         self.texs.append(rec)
         self.tex_key[key] = idx
         return idx
@@ -270,6 +278,8 @@ class Exporter:
         pad = np.zeros((nverts, 4), np.int8); pad[:, :3] = vi
         self.blob += pad.tobytes()
         out['uv'] = self.put(rec['_uv'].astype(np.float32))
+        if rec.get('_probe') is not None:   # static batches: 1 + the probe set of each vertex's renderer (0: none)
+            out['probe'] = self.put(rec['_probe'].astype(np.uint16))
         if rec.get('_lm'):   # lightmap atlas UVs, 0..1 as normalised uint16
             out['uv1'] = self.put(np.clip(np.round(rec['_uv1'] * 65535), 0, 65535).astype(np.uint16))
         for g in rec['_g']:
@@ -376,19 +386,27 @@ class Exporter:
                 for k, mm_ in enumerate(mats):
                     sb[first + k] = (mm_, lmi, cast)
                 if lmi >= 0: self.meshes[mi]['_lm'] = True
+                elif d.get('m_LightProbeUsage', 1) != 0:   # probe-lit: its own vertices of the combined (world-space) mesh
+                    g = self.meshes[mi]['_g']
+                    vids = np.unique(np.concatenate([g[first + k] for k in range(len(mats)) if first + k < len(g)] or [np.zeros(0, np.uint32)]))
+                    if len(vids): self.probe_reqs.append(('sb', (mi, vids), self.probe_point(d, None, self.meshes[mi]['_v'][vids])))
                 self.stats['static_renderers'] += 1
                 continue
             if lmi >= 0: self.stats['lightmapped'] += 1
             M = sc.go_world(gpid)
             self.inst_mesh.append(mi); self.inst_set.append(self.matset([(m, lmi, cast) for m in mats]))
             self.inst_mat.append((S @ M @ S).astype(np.float32)); self.inst_lmst.append(lm_st if lmi >= 0 else [1, 1, 0, 0])
+            self.inst_probe.append(0)
+            if lmi < 0 and d.get('m_LightProbeUsage', 1) != 0:
+                self.probe_reqs.append(('inst', len(self.inst_mesh) - 1, self.probe_point(d, M, self.meshes[mi]['_v'])))
             self.stats['instances'] += 1
         for mi, sb in self.static_batches.items():
             n = len(self.meshes[mi]['_g'])
             lst = [sb.get(i, (-1, -1, 0)) for i in range(n)]
             self.inst_mesh.append(mi); self.inst_set.append(self.matset(lst))
-            self.inst_mat.append(np.eye(4, dtype=np.float32)); self.inst_lmst.append([1, 1, 0, 0])
+            self.inst_mat.append(np.eye(4, dtype=np.float32)); self.inst_lmst.append([1, 1, 0, 0]); self.inst_probe.append(0)
             self.stats['instances'] += 1
+        self.resolve_probes()
         # drop sky-scale backdrop pieces: they are far outside the play area and only produce streaks without the original skybox
         keep = []
         for i, mi in enumerate(self.inst_mesh):
@@ -399,7 +417,7 @@ class Exporter:
             if ext > self.max_extent: self.stats['dropped_huge'] += 1; continue
             keep.append(i)
         self.inst_mesh = [self.inst_mesh[i] for i in keep]; self.inst_set = [self.inst_set[i] for i in keep]; self.inst_mat = [self.inst_mat[i] for i in keep]
-        self.inst_lmst = [self.inst_lmst[i] for i in keep]
+        self.inst_lmst = [self.inst_lmst[i] for i in keep]; self.inst_probe = [self.inst_probe[i] for i in keep]
         # collision
         coll = self.collision()
         # serialise
@@ -412,13 +430,15 @@ class Exporter:
         im_off = self.put(im); is_off = self.put(is_)
         mat_off = self.put(np.array(self.inst_mat, np.float32).reshape(-1, 16)) if inst_n else 0
         lmst_off = self.put(np.array(self.inst_lmst, np.float32).reshape(-1, 4)) if inst_n else 0
+        ip_off = self.put(np.array(self.inst_probe, np.uint16)) if inst_n and any(self.inst_probe) else 0
         ctri_off = self.put(coll['tri']); ctag_off = self.put(coll['tag'])
         gp.pop('_boxgos')
         used = {l for ls in self.lmsets for l in ls if l >= 0}
         lms = self.lightmaps(used)
         info = {'materials': self.mats, 'textures': self.texs, 'matsets': self.matsets, 'meshes': meshes_out,
                 'lmsets': self.lmsets, 'castsets': self.castsets, 'lightmaps': lms, 'lmScale': LM_K,
-                'inst': {'n': inst_n, 'mesh': im_off, 'set': is_off, 'mat': mat_off, 'lmst': lmst_off},
+                'inst': {'n': inst_n, 'mesh': im_off, 'set': is_off, 'mat': mat_off, 'lmst': lmst_off, 'probe': ip_off},
+                'probes': self.probes_out(),
                 'collision': {'n': int(len(coll['tag'])), 'tri': ctri_off, 'tag': ctag_off},
                 'gameplay': gp}
         with open(self.out + '/track.json', 'w') as f: json.dump(info, f, separators=(',', ':'))
@@ -431,6 +451,86 @@ class Exporter:
         print('visible tris (all instances):', tris)
 
     # ---------- baked lighting ----------
+    # ---------- light probes ----------
+    def probes(self):
+        """The scene's baked light probes (LightmapSettings.m_LightProbes): positions, L2 SH coefficients per colour
+        channel in Unity's premultiplied form, ambient(n) = s0 + s1 y + s2 z + s3 x + s4 xy + s5 yz + s6 (3z^2 - 1)
+        + s7 xz + s8 (x^2 - y^2) with n in Unity space, and the inner cells of their tetrahedralization."""
+        if hasattr(self, '_probes'): return self._probes
+        self._probes = None
+        ref = None
+        for o in self.sf.objects.values():
+            if o.type.name == 'LightmapSettings': ref = o.read_typetree().get('m_LightProbes')
+        r = resolve(self.sf, self.bf, ref['m_FileID'], ref['m_PathID']) if ref and ref.get('m_PathID') else None
+        if r is None: return None
+        ld = r.read_typetree(); D = ld['m_Data']
+        pos = np.array([[p['x'], p['y'], p['z']] for p in D['m_Positions']], np.float64)
+        if len(pos) < 4: return None
+        key = lambda c, i: c['sh[%2d]' % i] if ('sh[%2d]' % i) in c else c['sh[%d]' % i]
+        sh = np.array([[key(c, i) for i in range(27)] for c in ld['m_BakedCoefficients']], np.float64)
+        idx = np.array([[t['indices[%d]' % k] for k in range(4)] for t in D['m_Tetrahedralization']['m_Tetrahedra']], np.int64)
+        idx = idx[(idx >= 0).all(1)]   # inner cells (outer ones extend the hull along rays: left out, see probe_sh())
+        a, b, c, d = (pos[idx[:, k]] for k in range(4))
+        M = np.stack([a - d, b - d, c - d], axis=2)
+        ok = np.abs(np.linalg.det(M)) > 1e-9
+        idx, M = idx[ok], M[ok]
+        # neighbours: the cell across the face opposite each corner (-1: none)
+        faces = {}
+        for t, q in enumerate(idx.tolist()):
+            for k in range(4): faces.setdefault(tuple(sorted(q[:k] + q[k + 1:])), []).append((t, k))
+        nb = -np.ones((len(idx), 4), np.int64)
+        for lst in faces.values():
+            if len(lst) == 2: (t0, k0), (t1, k1) = lst; nb[t0, k0] = t1; nb[t1, k1] = t0
+        self._probes = {'pos': pos, 'sh': sh, 'idx': idx, 'inv': np.linalg.inv(M), 'nb': nb}
+        print('light probes', len(pos), 'cells', len(idx))
+        return self._probes
+
+    def probe_point(self, d, M, verts):
+        """where Unity interpolates a renderer's probes: its probe anchor, else the centre of its bounds (Unity space)"""
+        a = d.get('m_ProbeAnchor') or {}
+        if a.get('m_PathID') and a['m_PathID'] in self.sc.tf: return self.sc.world(a['m_PathID'])[:3, 3]
+        if verts is None or not len(verts): return None
+        c = (verts.min(0) + verts.max(0)) / 2
+        return (M @ np.r_[c, 1.0])[:3] if M is not None else c
+
+    def probe_sh(self, pts):
+        """the probe lighting at points (Unity space): the probes of the cell holding each point, by its barycentric
+        weights; a point outside every cell takes the nearest cell's weights clamped to it"""
+        P = self.probes(); out = np.zeros((len(pts), 27))
+        d = P['pos'][P['idx'][:, 3]]
+        for s in range(0, len(pts), 32):
+            q = np.asarray(pts[s:s + 32], np.float64)
+            l3 = np.einsum('tij,mtj->mti', P['inv'], q[:, None, :] - d[None])
+            lam = np.concatenate([l3, 1 - l3.sum(2, keepdims=True)], 2)
+            best = lam.min(2).argmax(1)
+            w = np.clip(lam[np.arange(len(q)), best], 0, None); w /= w.sum(1, keepdims=True)
+            out[s:s + len(q)] = np.einsum('mk,mkc->mc', w, P['sh'][P['idx'][best]])
+        return out
+
+    def resolve_probes(self):
+        reqs = [r for r in self.probe_reqs if r[2] is not None]
+        if not reqs or self.probes() is None: return
+        for (kind, ref, _), s in zip(reqs, self.probe_sh([p for _, _, p in reqs])):
+            k = tuple(np.round(s, 4))
+            if k not in self.probe_set_key: self.probe_set_key[k] = len(self.probe_sets) + 1; self.probe_sets.append(s)
+            pid = self.probe_set_key[k]
+            if kind == 'inst': self.inst_probe[ref] = pid
+            else:
+                mi, vids = ref; rec = self.meshes[mi]
+                if rec.get('_probe') is None: rec['_probe'] = np.zeros(len(rec['_v']), np.uint16)
+                rec['_probe'][vids] = pid
+        self.stats['probe_lit'] = len(reqs); self.stats['probe_sets'] = len(self.probe_sets)
+
+    def probes_out(self):
+        P = self.probes()
+        if P is None: return None
+        pos = P['pos'].copy(); pos[:, 0] *= -1   # three space (the coefficients stay in Unity's, see probes())
+        it = np.uint16 if len(pos) < 65536 else np.uint32
+        return {'n': int(len(pos)), 'pos': self.put(pos.astype(np.float32)), 'sh': self.put(P['sh'].astype(np.float32)),
+                'cells': int(len(P['idx'])), 'idx': self.put(P['idx'].astype(it)), 'big': it is np.uint32,
+                'nb': self.put(P['nb'].astype(np.int32)),
+                'sets': int(len(self.probe_sets)), 'setsh': self.put(np.array(self.probe_sets, np.float32).reshape(-1)) if self.probe_sets else 0}
+
     def lightmaps(self, used):
         """The scene's lightmaps (LightmapSettings). The circuits bake in Shadowmask mode: the colour lightmap holds the
         indirect and baked light (RGBM in DXT5), the directional lightmap its dominant direction (rgb) and how directional

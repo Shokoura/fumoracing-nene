@@ -13,8 +13,8 @@ original game files, exported by the scripts in `tools/`:
 * the character, skin, vehicle and item models, and the item icons;
 * the music (with its loop points), the sound effects and the engine loops, mixed through the original's mixer groups;
 * the data assets: character and vehicle stats, the item table, circuits, cup, music and unlock conditions;
-* the circuits' baked lighting (lightmaps, directional lightmaps, shadowmasks) and the shader formulas of the custom
-  leaf and bark materials, decompiled from the game's shaders;
+* the circuits' baked lighting (lightmaps, directional lightmaps, shadowmasks, light probes), the textures' own
+  filtering settings, and the shader formulas of the custom leaf and bark materials, decompiled from the game's shaders;
 * the post-processing of the menu and of the race camera (depth of field, bloom, colour grading) from their
   PostProcessing v2 profiles, with the colour grading taken from the game's own decompiled LUT baker shaders.
 
@@ -71,11 +71,13 @@ Known approximations and gaps:
   grading. What is still approximated:
   * surfaces use a Lambert model instead of Unity's Standard BRDF, without normal maps or specular highlights;
   * no ambient occlusion (the original's scalable AO is on by default);
-  * objects that the original lights with light probes (mushrooms, the start banner, the karts) use the scene's
-    ambient colours instead;
+  * the objects lit by light probes get the probe lighting interpolated as Unity does (per renderer, through the
+    probes' tetrahedra), except that all moving objects (karts, items) share the probes at the player's kart, and
+    beyond the shadow distance they don't use the probes' baked sun occlusion;
   * the grass, rock, terrain, water and retro shaders are approximations; the leaf and bark shaders follow the
     decompiled ones, without the leaves' wind sway;
-  * textures use trilinear and anisotropic filtering, where the original uses plain bilinear filtering.
+  * the canopy of Forest of Magic and of the menu comes out greener than in the screenshots of the original,
+    although the leaf shader, its colours and its noise texture are the game's. The cause was not found.
 * The uGUI blends translucent colours in linear light; `js/ui.js` emulates that by adjusting alpha, which is
   close but not exact.
 * The Grand Prix ceremony is a simple placeholder; the results screen renders the fumo differently.
@@ -85,7 +87,7 @@ Known approximations and gaps:
 * The V key (change camera) does nothing.
 * The loading scene's fumo only bobs (its exact animation is approximated).
 * The off-screen racer indicators are placed approximately.
-* Missing detail: the falling leaves in the menu.
+* Missing details: the menu's falling leaves and faint sun-ray beams (particle systems).
 
 The screenshots of the original used for comparison were taken under Wine with a software renderer. Where they
 disagree with the game's data (mottled shadows at the start of Forest of Magic that neither the geometry, the sun
