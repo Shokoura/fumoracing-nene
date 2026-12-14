@@ -38,7 +38,9 @@ const OUT = process.argv[3] || '.';
   if (!(await until('race', 60000))) logs.push('FAIL: the race did not start');
   await p.waitForTimeout(3000); await shot('countdown');
   await p.keyboard.down('KeyZ');
-  await p.waitForTimeout(7500); await shot('drive');
+  // the countdown runs on game time, which software WebGL slows down: wait for the start, then drive a while
+  for (let t0 = Date.now(); Date.now() - t0 < 60000 && (await p.evaluate(() => window.__race && window.__race.state)) !== 'racing';) await p.waitForTimeout(250);
+  await p.waitForTimeout(4000); await shot('drive');
   const driving = await p.evaluate(() => (window.__race ? window.__race.player.speed : 0));
   if (!(driving > 5)) logs.push('FAIL: not driving (speed ' + driving + ')');
   await p.keyboard.down('ArrowLeft'); await p.waitForTimeout(1500); await p.keyboard.up('ArrowLeft'); await shot('steer');

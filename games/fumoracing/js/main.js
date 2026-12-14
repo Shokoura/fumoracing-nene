@@ -8,7 +8,7 @@ import { Input } from './input.js';
 import { Fumos } from './fumos.js';
 import { Items, ITEM_SFX } from './items.js';
 import { loadTrack } from './track.js';
-import { applyEnv, LIGHT_K } from './env.js';
+import { applyEnv, updateSunShadow, LIGHT_K } from './env.js';
 import { Race } from './race.js';
 import { Hud, raceScore } from './hud.js';
 import { Menu } from './menu.js';
@@ -48,6 +48,15 @@ const MENU_PP = {
   bloom: { intensity: 2, threshold: 0.73, softKnee: 1, diffusion: 4.88 },
   grading: { temperature: -1, tint: 0, saturation: 0, brightness: -11, contrast: 12, lift: [0.9699, 0.9504, 1, 0], gamma: [1, 0.8946, 0.8213, 0.0785], gain: [0.9422, 0.9387, 1, 0] },
 };
+// the race camera (PlayerCamera prefab): PP_BLOOM and PP_CC (HDR grading, no tone mapping) are on by default (their
+// options' value 0), and each circuit's global "PP" volume grades its colours (Purple Field has none)
+const RACE_BLOOM = { intensity: 2, threshold: 1, softKnee: 0.617, diffusion: 7.64 };
+const RACE_GRADING = {
+  forest: { temperature: -3, tint: -4, lift: [0.9844, 1, 0.9966, 0], gamma: [0.8042, 0.8054, 1, 0], gain: [1, 0.9475, 0.8801, 0] },
+  wintermistylake: { temperature: 10, lift: [0.9516, 0.9702, 1, 0], gamma: [0.9817, 0.9758, 1, 0], gain: [0.9609, 0.951, 1, 0] },
+  mountains: { temperature: 2, lift: [0.9534, 0.9414, 1, 0], gamma: [0.8836, 0.9376, 1, 0], gain: [0.9914, 0.9831, 1, 0] },
+  purplefield: {},
+};
 const MENU_ENV = {
   fog: { on: true, color: [0.6078, 0.9529, 1.0], density: 0.015 },
   ambient: { mode: 1, sky: [1.0, 0.9405, 0.8255], equator: [0.6249, 0.8551, 0.8774], ground: [0.8666, 1.0, 0.3632], intensity: 1 },
@@ -75,6 +84,9 @@ const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in wind
 const canvas = $('#gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.setClearColor(0x000000, 1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;   // the sun's real-time shadow in races
+let lowPerf = false;   // set when even the lowest resolution runs slowly: the next races go without real-time shadows and post-processing
+let racePP = false;    // the race is drawn through the race camera's post-processing
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
 const menuCam = new THREE.PerspectiveCamera(MENU_CAM.fov, 1, 0.05, 2000);
 const loadCam = new THREE.PerspectiveCamera(60, 1, 0.3, 1000);
@@ -222,7 +234,7 @@ function startSelection(mode) {
 // ------------------------------------------------------------------ a game: one circuit, or the cup's circuits for a Grand Prix
 async function startGame(o) {
   sel.close(); menu.close(); persist(); if (splash) splash.show(false);
-  const p = o.player || save.pick || { char: 'Reimu', skin: null, vehicle: 'ReimuKart' };
+  const p = o.player || save.pick || { char: 'Reimu', skin: null, vehicle: 'Kart' };
   const n = o.mode === 'TimeTrials' ? 1 : clamp(o.players | 0 || 8, 1, 100);
   const me = { char: p.char, skin: p.skin || null, vehicle: p.vehicle, isPlayer: true, name: (window.Nene && Nene.user && Nene.user.username) || displayName(p.char) };
   // CPUs: random characters with random vehicles (GameMode._vehicleExclusionRDM) and skins
@@ -254,7 +266,9 @@ async function runCircuit() {
     ]);
   } catch (e) { console.error(e); showLoading(false); toMenu('main'); return; }
   if (state !== 'loading' || game !== g) return;
-  raceScene = new THREE.Scene(); applyEnv(raceScene, info); raceScene.add(track.group);
+  raceScene = new THREE.Scene(); applyEnv(raceScene, info, { shadows: !lowPerf }); raceScene.add(track.group);
+  racePP = !!post && !lowPerf;
+  if (racePP) post.setProfile({ bloom: RACE_BLOOM, grading: { hdr: true, ...(RACE_GRADING[scene] || {}) } });
   camera.far = info.far || 1500; camera.updateProjectionMatrix();
   race = new Race({
     track, items, scene: raceScene, laps: g.laps, countdown: g.mode === 'TimeTrials' ? 3 : 5, custom: g.custom || null, difficulty: 'normal',
@@ -282,16 +296,20 @@ function setPaused(on) {
   setTouch(!on);
   input.consume();
 }
+function renderRace() {
+  updateSunShadow(raceScene, camera);
+  if (racePP && post) post.render(raceScene, camera); else renderer.render(raceScene, camera);
+}
 function updateRace(dt) {
   if (paused) {
     const a = hud.updatePause(input);
     if (a === 'resume') setPaused(false);
     else if (a === 'restart') { paused = false; hud.setPaused(false); runCircuit(); return; }
     else if (a === 'quit') { paused = false; hud.setPaused(false); toMenu('main'); return; }
-    renderer.render(raceScene, camera); return;
+    renderRace(); return;
   }
   const inp = input.drive();
-  if (inp.pause && race.state !== 'done') { setPaused(true); renderer.render(raceScene, camera); return; }
+  if (inp.pause && race.state !== 'done') { setPaused(true); renderRace(); return; }
   const P = race.player;
   if (inp.item && race.state !== 'countdown' && !P.finished) race.useItem(P, inp.behind || input.down('down'));
   race.update(dt, inp);
@@ -309,7 +327,7 @@ function updateRace(dt) {
   }
   if (finished) { resultsT -= dt; if (resultsT <= 0) { showRaceResults(); return; } }
   tune(dt);
-  renderer.render(raceScene, camera);
+  renderRace();
 }
 
 function raceEvents() {
@@ -364,7 +382,7 @@ function showRaceResults() {
   playMusic('Results');
 }
 function updateResults(dt) {
-  if (race) { race.update(dt, { steer: 0, accel: 0, brake: 0, drift: false }); race.updateCamera(camera, dt, camera.aspect); renderer.render(raceScene, camera); }
+  if (race) { race.update(dt, { steer: 0, accel: 0, brake: 0, drift: false }); race.updateCamera(camera, dt, camera.aspect); renderRace(); }
   if (hud.updateResults(dt, input) !== 'next') return;
   hud.hideResults();
   const g = game;
@@ -426,6 +444,7 @@ function tune(dt) {
   fAcc += dt; fN++;
   if (fAcc < 2) return;
   const fps = fN / fAcc; fAcc = 0; fN = 0;
+  if (fps < 30 && pixelRatio <= 0.65 && state === 'race') lowPerf = true;
   if (fps < 40 && pixelRatio > 0.65) { pixelRatio = Math.max(0.65, pixelRatio - 0.15); resize(); }
   else if (fps > 58 && pixelRatio < prMax) { pixelRatio = Math.min(prMax, pixelRatio + 0.1); resize(); }
 }
@@ -440,7 +459,10 @@ function frame(now) {
       splashT += dt; renderer.clear();
       if (splashT >= SPLASH_LEN) { splash.show(false); toMenu('main'); }
       break;
-    case 'menu': menu.update(dt); if (post) post.render(menuScene, menuCam); else renderer.render(menuScene, menuCam); break;
+    case 'menu':
+      menu.update(dt);
+      if (post) { if (post.profile !== MENU_PP) post.setProfile(MENU_PP); post.render(menuScene, menuCam); } else renderer.render(menuScene, menuCam);
+      break;
     case 'select': renderer.clear(); sel.update(dt); break;
     case 'loading': loadT += dt; loadPivot.position.y = Math.sin(loadT * LOADING.rate) * LOADING.amp; renderer.render(loadScene, loadCam); break;
     case 'race': updateRace(dt); break;

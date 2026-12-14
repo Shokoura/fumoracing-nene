@@ -193,7 +193,7 @@ export class Race {
   addVisual(k, vis) {
     const grp = new THREE.Group();
     const model = new THREE.Group(); grp.add(model);
-    if (vis) model.add(vis.group);
+    if (vis) { model.add(vis.group); vis.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }
     const flame = makeFlame(); flame.position.set(0, 0.42, -1.55); grp.add(flame);
     const flame2 = makeFlame(); flame2.position.set(0.0, 0.42, -1.55); flame2.scale.set(0.6, 0.6, 0.6); grp.add(flame2);
     const shadow = makeShadow(); this.root.add(shadow);
@@ -593,7 +593,7 @@ export class Race {
       sh.position.set(k.pos.x, k.pos.y + 0.05, k.pos.z);
       sh.quaternion.copy(q); sh.rotation.order = 'YXZ'; sh.quaternion.multiply(this._q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
       sh.material.opacity = k.grounded ? 1 : Math.max(0, 1 - Math.max(0, k.pos.y - this._lastGroundY(k)) * 0.15);
-      sh.visible = k.fallT <= 0;
+      sh.visible = k.fallT <= 0 && !this.scene.userData.sun;   // only where the sun casts no real-time shadow (slow devices)
       // particles
       if (k.grounded && k.drift.on && Math.abs(k.speed) > 8) {
         const col = k.drift.level >= 3 ? 0xc77dff : k.drift.level === 2 ? 0xff9a3c : k.drift.level === 1 ? 0x4fb4ff : 0xffffff;

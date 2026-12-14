@@ -1,9 +1,20 @@
 import * as THREE from '../assets/vendor/three.module.min.js';
 
 // Lighting / sky / fog taken from the original scene's RenderSettings (see tools/export_env.py)
-export const LIGHT_K = 2.6;   // Unity light units -> three.js (physically based lights are about pi darker than Unity's)
+// Unity light units -> three.js: three's Lambert term divides by pi, Unity's doesn't
+export const LIGHT_K = Math.PI;
 const srgb = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace);
-export function applyEnv(scene, t) {
+// Mathf.GammaToLinearSpace
+const g2l = (v) => (v <= 0.04045 ? v / 12.92 : v < 1 ? Math.pow((v + 0.055) / 1.055, 2.4) : Math.pow(v, 2.2));
+// the original keeps GraphicsSettings.lightsUseLinearIntensity off: a light's intensity scales its colour in gamma space
+export const lightColor = (c, k) => new THREE.Color(g2l(c[0] * k), g2l(c[1] * k), g2l(c[2] * k));
+// The sun's real-time shadow, as the original's default quality level ("Medium") has it: soft shadows out to 75 m,
+// one cascade with Unity's stable fit, a low-resolution shadow map; beyond that distance the lightmapped surfaces use
+// their baked shadowmask (Distance Shadowmask, see track.js).
+export const SHADOW = { distance: 75, mapSize: 512 };
+export const SHADOW_FADE = { value: new THREE.Vector2(0, 1) };   // lightmapped surfaces: baked shadow weight = saturate(distance * x + y)
+
+export function applyEnv(scene, t, { shadows = false } = {}) {
   const e = t.env;
   if (!e) {
     scene.background = new THREE.Color(t.sky); scene.fog = new THREE.FogExp2(new THREE.Color(t.fog[1]), t.fog[0]);
@@ -31,8 +42,40 @@ export function applyEnv(scene, t) {
   }
   const s = e.sun;
   if (s) {
-    const sun = new THREE.DirectionalLight(srgb(s.color), s.intensity * LIGHT_K);
+    const sun = new THREE.DirectionalLight(lightColor(s.color, s.intensity), LIGHT_K);
     sun.position.set(s.dir[0], s.dir[1], s.dir[2]).multiplyScalar(100); scene.add(sun);
+    if (shadows) {
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(SHADOW.mapSize, SHADOW.mapSize);
+      sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.12;   // Unity: bias 0.05, normal bias 0.4 (in shadow texels)
+      sun.shadow.radius = 2;
+      sun.userData.dir = new THREE.Vector3(s.dir[0], s.dir[1], s.dir[2]).normalize();
+      scene.add(sun.target);
+      scene.userData.sun = sun;
+    }
   }
+}
+
+// Fits the sun's shadow map around the part of the view within the shadow distance (Unity's stable fit: a sphere around
+// that slice of the view frustum, moved in whole shadow-map texels so the shadows don't shimmer).
+const _v = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), ORIGIN = new THREE.Vector3(), UP_Z = new THREE.Vector3(0, 0, 1);
+export function updateSunShadow(scene, camera) {
+  const sun = scene.userData.sun;
+  SHADOW_FADE.value.set(1 / (0.1 * SHADOW.distance), -9);   // real-time near the camera, baked from 90% of the distance on
+  if (!sun) { SHADOW_FADE.value.set(0, 1); return; }
+  const D = SHADOW.distance, h = D * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), w = h * camera.aspect;
+  let c = (D * D + h * h + w * w) / (2 * D), r;
+  if (c > D) { c = D; r = Math.hypot(h, w); } else r = c;
+  camera.getWorldDirection(_v);
+  _c.copy(camera.position).addScaledVector(_v, c);
+  // snap the centre to the shadow-map texel grid in the light's view
+  const dir = sun.userData.dir, texel = (2 * r) / SHADOW.mapSize;
+  _m.lookAt(dir, ORIGIN, Math.abs(dir.y) > 0.99 ? UP_Z : THREE.Object3D.DEFAULT_UP);   // rotation into the light's view
+  _mi.copy(_m).invert();
+  _c.applyMatrix4(_mi); _c.x = Math.round(_c.x / texel) * texel; _c.y = Math.round(_c.y / texel) * texel; _c.applyMatrix4(_m);
+  sun.target.position.copy(_c); sun.target.updateMatrixWorld();
+  sun.position.copy(_c).addScaledVector(dir, r + 120);
+  const cam = sun.shadow.camera;
+  if (cam.right !== r) { cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r; cam.near = 1; cam.far = 2 * r + 240; cam.updateProjectionMatrix(); }
 }
 

@@ -1,8 +1,10 @@
-// Post-processing of the original's PostProcessing v2 volumes, for the menu backdrop ("render" scene):
-// the PPDOF / PPCC volumes give depth of field, bloom and LDR colour grading. The passes follow
-// PostProcessing v2: half-resolution bokeh depth of field (CoC from the thin-lens equation, far and near
-// field), the bloom pyramid (box filters, as in its fast mode) and the LDR grading (brightness,
-// contrast, white balance, lift / gamma / gain) applied to sRGB values like its 2D LUT.
+// Post-processing of the original's PostProcessing v2 volumes: the menu backdrop ("render" scene) has depth of
+// field, bloom and LDR colour grading (its PPDOF / PPCC volumes); the race camera has bloom and HDR colour grading
+// (PP_BLOOM, PP_CC and each circuit's "PP" volume). The passes follow PostProcessing v2: half-resolution bokeh
+// depth of field (CoC from the thin-lens equation, far and near field), the bloom pyramid (box filters, as in its
+// fast mode), the LDR grading of the game's Lut2DBaker (brightness, contrast, white balance, lift / gamma / gain,
+// saturation) applied to sRGB values like its 2D LUT, and the HDR grading of the game's own LUT baker kernel (contrast in LogC, then white balance, lift / gamma /
+// gain and saturation in linear sRGB, no tone mapping), evaluated per pixel instead of through its 33x33x33 LUT.
 import * as THREE from '../assets/vendor/three.module.min.js';
 
 const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -88,9 +90,24 @@ export class Post {
       void main() { gl_FragColor = box4(tSrc, vUv, texel) + texture2D(tBase, vUv); }`, { tSrc: { value: null }, tBase: { value: null }, texel: { value: new THREE.Vector2() } });
     this.mFinal = mat(/* glsl */`
       varying vec2 vUv; uniform sampler2D tColor, tDof, tBloom; uniform vec2 texel, texelHalf, texelBloom;
-      uniform bool dofOn, bloomOn, gradeOn; uniform float bloomIntensity, brightness, contrast, saturation;
+      uniform bool dofOn, bloomOn; uniform int gradeMode; uniform float bloomIntensity, brightness, contrast, saturation, postExposure;
       uniform vec3 balance, lift, invGamma, gain; uniform mat3 lin2lms, lms2lin; ${DEPTH} ${BOX4}
       vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+      // the game's Lut3DBaker kernel KGenLut3D_NoTonemap (decompiled): linear sRGB throughout, contrast in LogC
+      vec3 gradeHDR(vec3 c) {
+        c = clamp(c * postExposure, 0.0, 58.84);   // the LUT's range (LogC 0..1)
+        if (contrast != 1.0) {
+          vec3 lc = 0.244161 * 0.30103 * log2(5.555556 * c + 0.047996) + 0.386036;
+          lc = (lc - 0.4135884) * contrast + 0.4135884;
+          c = (exp2((lc - 0.386036) * 13.6054821) - 0.047996) * 0.18;
+        }
+        c = lms2lin * ((lin2lms * c) * balance);                   // white balance
+        c = c * gain + lift;                                       // LiftGammaGainHDR
+        c = sign(c) * pow(abs(c), invGamma);
+        c = max(c, 0.0);
+        float l = dot(c, vec3(0.2126729, 0.7151522, 0.072175));
+        return max(l + saturation * (c - l), 0.0);
+      }
       void main() {
         vec3 color = texture2D(tColor, vUv).rgb;
         if (dofOn) {
@@ -99,21 +116,22 @@ export class Post {
           color = mix(color, dof.rgb, ffa + dof.a - ffa * dof.a);
         }
         if (bloomOn) color += box4(tBloom, vUv, texelBloom).rgb * bloomIntensity;
+        if (gradeMode == 2) color = gradeHDR(color);
         vec3 c = toSRGB(clamp(color, 0.0, 1.0));
-        if (gradeOn) {
+        if (gradeMode == 1) {   // the game's Lut2DBaker LDR pass (decompiled), on sRGB values
           c *= brightness;
-          c = max((c - 0.21763764) * contrast + 0.21763764, 0.0);
-          c = max(lms2lin * ((lin2lms * c) * balance), 0.0);
+          c = (c - 0.21763764) * contrast + 0.21763764;
+          c = lms2lin * ((lin2lms * c) * balance);
+          c = c * gain + lift;
+          c = max(sign(c) * pow(abs(c), invGamma), 0.0);
           float l = dot(c, vec3(0.2126729, 0.7151522, 0.072175));
-          c = max(l + saturation * (c - l), 0.0);
-          c = clamp(pow(clamp(c, 0.0, 1.0), invGamma), 0.0, 1.0);
-          c = clamp(gain * c + lift * (1.0 - c), 0.0, 1.0);
+          c = clamp(l + saturation * (c - l), 0.0, 1.0);
         }
         gl_FragColor = vec4(c, 1.0);
       }`, {
       tColor: { value: null }, tDof: { value: null }, tBloom: { value: null }, texel: { value: new THREE.Vector2() }, texelHalf: { value: new THREE.Vector2() }, texelBloom: { value: new THREE.Vector2() },
-      dofOn: { value: false }, bloomOn: { value: false }, gradeOn: { value: false }, bloomIntensity: { value: 0 },
-      brightness: { value: 1 }, contrast: { value: 1 }, saturation: { value: 1 }, balance: { value: new THREE.Vector3(1, 1, 1) },
+      dofOn: { value: false }, bloomOn: { value: false }, gradeMode: { value: 0 }, bloomIntensity: { value: 0 },
+      brightness: { value: 1 }, contrast: { value: 1 }, saturation: { value: 1 }, postExposure: { value: 1 }, balance: { value: new THREE.Vector3(1, 1, 1) },
       lift: { value: new THREE.Vector3() }, invGamma: { value: new THREE.Vector3(1, 1, 1) }, gain: { value: new THREE.Vector3(1, 1, 1) },
       lin2lms: { value: new THREE.Matrix3().set(0.390405, 0.549941, 0.00892632, 0.0708416, 0.963172, 0.00135775, 0.0231082, 0.128021, 0.936245) },
       lms2lin: { value: new THREE.Matrix3().set(2.85847, -1.62879, -0.024891, -0.210182, 1.1582, 0.000324281, -0.041812, -0.118169, 1.06867) },
@@ -122,14 +140,20 @@ export class Post {
     this.profile = null;
   }
 
-  /** a PostProcessing v2 profile: { dof: {focusDistance, aperture, focalLength, kernelSize}, bloom: {intensity, threshold, softKnee, diffusion}, grading: {...} } */
+  /** a PostProcessing v2 profile: { dof: {focusDistance, aperture, focalLength, kernelSize}, bloom: {intensity, threshold, softKnee, diffusion},
+   *  grading: {hdr, temperature, tint, saturation, brightness, contrast, postExposure, lift, gamma, gain} } */
   setProfile(p) {
+    const diff = (p && p.bloom && p.bloom.diffusion) || 0;
+    if (diff !== this.diffusion) { this.diffusion = diff; this.w = 0; }   // the bloom pyramid depends on it
     this.profile = p; const u = this.mFinal.uniforms, g = p && p.grading;
-    u.gradeOn.value = !!g;
+    u.gradeMode.value = g ? (g.hdr ? 2 : 1) : 0;
     if (g) {
+      const k = (c, f) => (c || [1, 1, 1, 0]).map((v) => v * f);   // ColorGrading.cs scales the wheels in HDR mode
+      const [kl, kg] = g.hdr ? [0.2, 0.8] : [1, 1];
       u.brightness.value = ((g.brightness || 0) + 100) / 100; u.contrast.value = (g.contrast || 0) / 100 + 1; u.saturation.value = (g.saturation || 0) / 100 + 1;
+      u.postExposure.value = Math.pow(2, g.postExposure || 0);
       u.balance.value.copy(colorBalance(g.temperature || 0, g.tint || 0));
-      u.lift.value.copy(toLift(g.lift || [1, 1, 1, 0])); u.gain.value.copy(toGain(g.gain || [1, 1, 1, 0])); u.invGamma.value.copy(toInvGamma(g.gamma || [1, 1, 1, 0]));
+      u.lift.value.copy(toLift(k(g.lift, kl))); u.gain.value.copy(toGain(k(g.gain, kg))); u.invGamma.value.copy(toInvGamma(k(g.gamma, kg)));
     }
   }
 

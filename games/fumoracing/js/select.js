@@ -12,7 +12,7 @@ import * as THREE from '../assets/vendor/three.module.min.js';
 import { UI, loadCanvas } from './ui.js';
 import { Page, tapPrompts, sfxName } from './nav.js';
 import { Fumos } from './fumos.js';
-import { LIGHT_K } from './env.js';
+import { LIGHT_K, lightColor } from './env.js';
 import { mouseHover } from './input.js';
 
 const ref = (s) => (typeof s === 'string' && s[0] === '@' ? s.slice(1) : null);
@@ -47,7 +47,7 @@ class Preview {
     this.pivot = new THREE.Group(); this.pivot.position.set(0, -0.67, 2.83); this.pivot.rotation.y = Math.PI; sc.add(this.pivot);
     // the selection scene's two directional lights and its trilight ambient
     for (const [q, c] of [[[-0.272, -0.237, 0.86, 0.361], [1, 1, 1]], [[0.265, 0.94, 0.021, 0.215], [0.505, 0.794, 1]]]) {
-      const l = new THREE.DirectionalLight(srgb(c), 1.2 * LIGHT_K);
+      const l = new THREE.DirectionalLight(lightColor(c, 1.2), LIGHT_K);   // intensity 1.2, applied in gamma space
       l.position.set(0, 0, 1).applyQuaternion(new THREE.Quaternion(q[0], -q[1], -q[2], q[3]).normalize()).multiplyScalar(-10);
       sc.add(l);
     }

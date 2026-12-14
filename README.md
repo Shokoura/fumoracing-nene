@@ -13,7 +13,10 @@ original game files, exported by the scripts in `tools/`:
 * the character, skin, vehicle and item models, and the item icons;
 * the music (with its loop points), the sound effects and the engine loops, mixed through the original's mixer groups;
 * the data assets: character and vehicle stats, the item table, circuits, cup, music and unlock conditions;
-* the menu's post-processing (depth of field, bloom, colour grading) from its PostProcessing v2 profiles.
+* the circuits' baked lighting (lightmaps, directional lightmaps, shadowmasks) and the shader formulas of the custom
+  leaf and bark materials, decompiled from the game's shaders;
+* the post-processing of the menu and of the race camera (depth of field, bloom, colour grading) from their
+  PostProcessing v2 profiles, with the colour grading taken from the game's own decompiled LUT baker shaders.
 
 Screens were checked side by side against screenshots of the original exe.
 
@@ -30,8 +33,8 @@ Screens were checked side by side against screenshots of the original exe.
 ## Install
 
 Copy the folder `games/fumoracing` into the `games/` directory of nenecookie. That is all: `game.json`,
-`icon.png` and `assets/` are included, there is no build step. About 82 MB in total (circuits 49 MB, audio 17 MB,
-characters and vehicles 12 MB, UI 3.5 MB); `"cache": true` lets the browser keep it.
+`icon.png` and `assets/` are included, there is no build step. About 99 MB in total (circuits and the menu diorama
+65 MB, audio 17 MB, characters and vehicles 13 MB, UI 3.5 MB); `"cache": true` lets the browser keep it.
 
 ## Controls
 
@@ -62,8 +65,17 @@ Known approximations and gaps:
 * The kart physics and the AI drivers are re-implementations (the original uses PhysX rigidbodies and
   compiled code). They use the original's numbers (KartStats, VehicleData, the item table), but the handling is
   close, not identical.
-* No post-processing in races (the original has ambient occlusion, bloom and motion blur there) and no real-time
-  shadows (blob shadows instead). The menu's post-processing is re-implemented from PostProcessing v2.
+* Rendering is three.js, not Unity's deferred renderer. The circuits use the original's baked lighting, a real-time
+  sun shadow set up like the original's default quality level ("Medium": 75 m, one cascade), the sun intensity in
+  gamma space as the original's graphics settings have it, and the race camera's bloom and per-circuit HDR colour
+  grading. What is still approximated:
+  * surfaces use a Lambert model instead of Unity's Standard BRDF, without normal maps or specular highlights;
+  * no ambient occlusion (the original's scalable AO is on by default);
+  * objects that the original lights with light probes (mushrooms, the start banner, the karts) use the scene's
+    ambient colours instead;
+  * the grass, rock, terrain, water and retro shaders are approximations; the leaf and bark shaders follow the
+    decompiled ones, without the leaves' wind sway;
+  * textures use trilinear and anisotropic filtering, where the original uses plain bilinear filtering.
 * The uGUI blends translucent colours in linear light; `js/ui.js` emulates that by adjusting alpha, which is
   close but not exact.
 * The Grand Prix ceremony is a simple placeholder; the results screen renders the fumo differently.
@@ -73,7 +85,12 @@ Known approximations and gaps:
 * The V key (change camera) does nothing.
 * The loading scene's fumo only bobs (its exact animation is approximated).
 * The off-screen racer indicators are placed approximately.
-* Missing details: the orange banner over the start line of Forest of Magic and the falling leaves in the menu.
+* Missing detail: the falling leaves in the menu.
+
+The screenshots of the original used for comparison were taken under Wine with a software renderer. Where they
+disagree with the game's data (mottled shadows at the start of Forest of Magic that neither the geometry, the sun
+direction nor the baked shadowmask produce, likely a depth-precision artefact of that renderer), the port follows
+the data.
 
 ## Layout
 
@@ -115,9 +132,10 @@ script):
 * `export_ui.py`: the canvases of the menu, selection, HUD, GlobalHUD, splash and ceremony scenes, sprites,
   phrases and the data assets (`assets/ui/`); `anim.py` decodes the Animator clips.
 * `export_fumos.py`: every character, skin and vehicle model (`assets/fumos/`).
-* `export_track.py <CAB-name> out/<id>`: a circuit or the menu diorama. Winter Misty Lake and Youkai Mountain
-  need `--max-extent 1e9` so the huge lake and backdrop pieces are kept. The game's custom Unity shaders
-  (`LayeredHeightSurface`, `SnowySurface`) are emulated in `js/track.js`.
+* `export_track.py <CAB-name> out/<id> --tex-max 1024 --lod 1`: a circuit or the menu diorama, with its
+  lightmaps. Winter Misty Lake and Youkai Mountain also need `--max-extent 1e9` so the huge lake and backdrop
+  pieces are kept. The game's custom Unity shaders (`LayeredHeightSurface`, `SnowySurface`, `SnowLeaves`,
+  `NormalLeaves`) are emulated in `js/track.js`.
 * `export_items.py`: the item table, icons and models. `export_env.py`: sky, fog, ambient and sun per scene.
 * `export_audio.py`, `export_audio_extra.py`, `export_audio_ui.py`: music, sound effects and engine loops.
 

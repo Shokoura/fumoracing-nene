@@ -7,6 +7,7 @@ Output (three.js right-handed coordinates, X mirrored from Unity):
   track.json   materials, mesh table, gameplay data
   geo.bin      geometry + instance matrices + collision triangles
   tex/N.webp   textures
+  lm/N_light.webp, lm/N_dir.webp, lm/N_mask.webp   baked lightmaps of the scene (see lightmaps())
 """
 import sys, os, json, struct, math, argparse, collections, hashlib
 import numpy as np
@@ -17,8 +18,18 @@ from UnityPy.helpers.MeshHelper import MeshHandler
 S = np.diag([-1.0, 1, 1, 1])  # unity -> three (mirror X)
 
 BUILTIN = {10202: 'cube', 10206: 'cylinder', 10207: 'sphere', 10208: 'capsule', 10209: 'plane', 10210: 'quad'}
-SKIP_MATS = {'ai', 'yellow', 'minimaprenderfinish', 'default-material', 'wall'}
+SKIP_MATS = {'ai', 'minimaprenderfinish'}   # the AI path and the minimap outline: never drawn by the race camera
+RACE_CAMERA_MASK = 0x6737   # culling mask of the race camera ('Main Camera' of every circuit)
+LM_K = 8.0             # web lightmaps hold sRGB(value / LM_K) (decoded values reach ~9.5, 99.99% are under 8)
+RGBM_MAX = 34.493242   # Unity's RGBM lightmaps in linear colour space: value = 5^2.2 * a^2.2 * rgb (rgb sampled as sRGB)
 CUTOUT_HINT = ('leav', 'billboard', 'fence', 'forestbg', 'bg', 'grass', 'flower', 'leaf', 'tree', 'bush')
+
+
+def unity_linear(v):
+    """Mathf.GammaToLinearSpace: material colours are stored in gamma space (HDR ones above 1 use pow 2.2)"""
+    if v <= 0.04045: return v / 12.92
+    if v < 1.0: return ((v + 0.055) / 1.055) ** 2.4
+    return v ** 2.2
 
 
 def builtin_mesh(kind):
@@ -33,7 +44,7 @@ def builtin_mesh(kind):
             base = len(v)
             for sx, sy, u, w in ((-1, -1, 0, 0), (1, -1, 1, 0), (1, 1, 1, 1), (-1, 1, 0, 1)):
                 v.append(0.5 * nrm + 0.5 * sx * right + 0.5 * sy * up); n.append(nrm); uv.append((u, w))
-            t += [base, base + 2, base + 1, base, base + 3, base + 2]
+            t += [base, base + 1, base + 2, base, base + 2, base + 3]   # Unity's winding: (b - a) x (c - a) points out
         return np.array(v), np.array(n), np.array(uv), np.array(t).reshape(-1, 3)
     if kind in ('plane', 'quad'):
         s = 5.0 if kind == 'plane' else 0.5
@@ -47,14 +58,14 @@ def builtin_mesh(kind):
 
 
 class Exporter:
-    def __init__(self, cab, out, tex_max=512, lod=1, max_extent=5000):
+    def __init__(self, cab, out, tex_max=512, lod=1, max_extent=5000, lm_max=1024, mask_max=2048, dir_max=512):
         load_all()
         self.env, self.bf = scene_files()
         self.sf = REG[cab]
         self.sc = Scene(self.bf, self.sf)
         self.out = out
         os.makedirs(out + '/tex', exist_ok=True)
-        self.tex_max = tex_max; self.max_extent = max_extent
+        self.tex_max = tex_max; self.max_extent = max_extent; self.lm_max = lm_max; self.mask_max = mask_max; self.dir_max = dir_max
         self.lod = lod
         self.meshes = []          # exported mesh records
         self.mesh_key = {}
@@ -63,8 +74,10 @@ class Exporter:
         self.texs = []
         self.tex_key = {}
         self.matsets = []
+        self.lmsets = []          # per matset: the lightmap index of each group (-1: not lightmapped)
+        self.castsets = []        # per matset: 1 where the group's renderer casts the sun's shadow
         self.matset_key = {}
-        self.inst_mesh = []; self.inst_set = []; self.inst_mat = []
+        self.inst_mesh = []; self.inst_set = []; self.inst_mat = []; self.inst_lmst = []
         self.blob = bytearray()
         self.stats = collections.Counter()
         self.static_batches = {}
@@ -78,6 +91,14 @@ class Exporter:
         off = len(self.blob)
         self.blob += arr.tobytes()
         return off
+
+    def matset(self, entries):
+        """index of the (material, lightmap index, casts shadows) list of a renderer / static batch"""
+        sk = tuple(entries)
+        if sk not in self.matset_key:
+            self.matset_key[sk] = len(self.matsets)
+            self.matsets.append([m for m, _, _ in sk]); self.lmsets.append([l for _, l, _ in sk]); self.castsets.append([c for _, _, c in sk])
+        return self.matset_key[sk]
 
     def shader_name(self, r, md):
         sr = resolve(r.assets_file, self.bf, md['m_Shader']['m_FileID'], md['m_Shader']['m_PathID'])
@@ -105,7 +126,9 @@ class Exporter:
         img = img.convert('RGBA' if has_a else 'RGB')
         fn = f'tex/{idx}.webp'
         img.save(os.path.join(self.out, fn), 'WEBP', quality=78, method=5)
-        self.texs.append({'file': fn, 'alpha': bool(has_a), 'name': t.m_Name, 'w': img.size[0], 'h': img.size[1]})
+        rec = {'file': fn, 'alpha': bool(has_a), 'name': t.m_Name, 'w': img.size[0], 'h': img.size[1]}
+        if getattr(t, 'm_ColorSpace', 1) == 0: rec['linear'] = True   # sampled without sRGB decoding (masks, AO)
+        self.texs.append(rec)
         self.tex_key[key] = idx
         return idx
 
@@ -136,14 +159,13 @@ class Exporter:
         cutout = ('cutout' in rt.lower()) or any(h in low for h in CUTOUT_HINT) or 'leaves' in sh.lower() or 'grass' in sh.lower() and 'retro' not in sh.lower()
         if tex >= 0 and not self.texs[tex]['alpha']: cutout = cutout and ('leav' in low or 'billboard' in low or 'bg' in low)
         trans = 'water' in low or 'water' in sh.lower()
-        emissive = 'unlit' in sh.lower() or 'retro' in sh.lower() and 'grass' not in low
         opacity = 0.78
         if 'nvjob' in sh.lower() and '_MirrorDepthColor' in cols:   # the water shader tints by its depth colour, not _Color
             c = cols['_MirrorDepthColor']; opacity = max(0.5, float(c['a']))
         m = {'name': name, 'shader': sh, 'map': tex, 'opacity': round(opacity, 3), 'color': [round(c['r'], 3), round(c['g'], 3), round(c['b'], 3), round(c['a'], 3)],
              'rep': [round(scale[0], 4), round(scale[1], 4)], 'off': [round(offset[0], 4), round(offset[1], 4)],
              'cutout': bool(cutout and tex >= 0 and self.texs[tex]['alpha']), 'transparent': bool(trans),
-             'unlit': bool(emissive and False), 'double': bool(floats.get('_Cull', 2) == 0 or 'leav' in low or 'billboard' in low)}
+             'unlit': sh.lower().startswith('unlit/'), 'double': bool(floats.get('_Cull', 2) == 0 or 'leav' in low or 'billboard' in low)}
         # extra layers of the game's custom shaders (snow / grass blends)
         def tex_of(*names):
             for tn in names:
@@ -155,13 +177,34 @@ class Exporter:
             return -1, [1, 1], [0, 0]
         shl = sh.lower()
         if shl == 'custom/layeredheightsurface':
-            t2, r2, o2 = tex_of('_MainTex2'); tm, rm, om = tex_of('_BlendMaskTex')
-            m['layer'] = {'kind': 'height', 'map2': t2, 'rep2': r2, 'mask': tm, 'repm': rm,
-                          'height': round(floats.get('_Height', 0), 3), 'dist': round(floats.get('_BlendDistance', -0.5), 3),
-                          'local': int(floats.get('_IsLocal', 0))}
+            # decompiled: uvA = uv * _MainTex_ST, uvB = uvA * _MainTex2_ST; the mask and both AO maps follow those UVs;
+            # blend = saturate(mask(uvA).r * (world y - _Height) * _BlendDistance) (world y with or without _IsLocal)
+            t2, r2, o2 = tex_of('_MainTex2'); tm, _, _ = tex_of('_BlendMaskTex')
+            ta, _, _ = tex_of('_AOTex'); ta2, _, _ = tex_of('_AOTex2')
+            m['layer'] = {'kind': 'height', 'map2': t2, 'rep2': r2, 'off2': o2, 'mask': tm, 'ao': ta, 'ao2': ta2,
+                          'height': round(floats.get('_Height', 0), 3), 'dist': round(floats.get('_BlendDistance', -0.5), 3)}
+            m['color'] = [1.0, 1.0, 1.0, 1.0]   # the shader has no _Color
+        elif shl in ('custom/snowleaves', 'custom/normalleaves'):
+            # decompiled (both compile to the same code): albedo = lerp(tex, _Color, g) * lerp(_Color, _Color2, w) *
+            # lerp(1, _Color3, w2), g = saturate((local y + _HeightOffset) / _Height * (1 - _HeightOff)), w from the
+            # _Noise texture at world XZ * 0.003 (w2 needs the global _MeltingFactor, never set: 0); emission albedo * _Intensity
+            tn, _, _ = tex_of('_Noise')
+            lin = lambda c: [round(unity_linear(c[k]), 4) for k in 'rgb']
+            hk = 1 - floats.get('_HeightOff', 1)
+            m['layer'] = {'kind': 'leaves', 'noise': tn, 'c1': lin(cols.get('_Color', {'r': 1, 'g': 1, 'b': 1})),
+                          'c2': lin(cols.get('_Color2', {'r': 1, 'g': 1, 'b': 1})),
+                          'height': round(floats.get('_Height', 0), 4), 'hoff': round(floats.get('_HeightOffset', 0), 4), 'hk': round(hk, 4),
+                          'intensity': round(floats.get('_Intensity', 0), 4)}
+            m['color'] = [1.0, 1.0, 1.0, 1.0]
+            m['cut'] = round(max(floats.get('_ClipVa', 0.5), floats.get('_Cutoff', 0)), 4)
         elif shl == 'custom/snowysurface':
+            # all the snow textures are sampled with the UVs of _SnowMask (its tiling / offset)
             t2, r2, o2 = tex_of('_SnowMainTex'); tm, rm, om = tex_of('_SnowMask')
-            m['layer'] = {'kind': 'snowy', 'map2': t2, 'rep2': r2, 'mask': tm, 'repm': rm, 'offm': om}
+            ta, _, _ = tex_of('_SnowAOTex'); tn, _, _ = tex_of('_SnowNoiseMask')
+            m['layer'] = {'kind': 'snowy', 'map2': t2, 'mask': tm, 'ao': ta, 'noise': tn, 'repm': rm, 'offm': om,
+                          'nsize': round(floats.get('_SnowNoiseSize', 0), 6), 'nint': round(floats.get('_SnowNoiseIntensity', 0), 4),
+                          'rsize': round(floats.get('_SnowNoiseSizeRemove', 0), 6), 'rint': round(floats.get('_SnowNoiseRemoveIntensity', 0), 4)}
+            m['color'] = [1.0, 1.0, 1.0, 1.0]   # the shader has no _Color
         idx = len(self.mats)
         self.mats.append(m)
         self.mat_key[key] = idx
@@ -174,7 +217,7 @@ class Exporter:
         if builtin:
             v, n, uv, tri = builtin_mesh(builtin)
             groups = [tri.astype(np.uint32).reshape(-1)]
-            name = builtin
+            name = builtin; uv1 = uv
         else:
             mm = r.read()
             h = MeshHandler(mm); h.process()
@@ -186,9 +229,12 @@ class Exporter:
             n = np.array(h.m_Normals, dtype=np.float64).reshape(nv, -1)[:, :3] if h.m_Normals is not None and len(h.m_Normals) else np.tile([0, 1, 0], (nv, 1))
             uv = np.array(h.m_UV0, dtype=np.float64) if h.m_UV0 is not None and len(h.m_UV0) else np.zeros((len(v), 2))
             uv = uv.reshape(len(v), -1)[:, :2] if uv.size % len(v) == 0 else np.zeros((len(v), 2))
+            # lightmap UVs (Unity's "UV2"); without them Unity lightmaps with the first UV set
+            uv1 = np.array(h.m_UV1, dtype=np.float64) if h.m_UV1 is not None and len(h.m_UV1) else None
+            uv1 = uv1.reshape(len(v), -1)[:, :2] if uv1 is not None and uv1.size % len(v) == 0 else uv
             groups = [np.array(t, dtype=np.uint32).reshape(-1) for t in h.get_triangles()]
             name = mm.m_Name
-        rec = {'name': name, '_v': v, '_n': n, '_uv': uv, '_g': groups}
+        rec = {'name': name, '_v': v, '_n': n, '_uv': uv, '_uv1': uv1, '_g': groups}
         idx = len(self.meshes)
         self.meshes.append(rec)
         self.mesh_key[key] = idx
@@ -224,6 +270,8 @@ class Exporter:
         pad = np.zeros((nverts, 4), np.int8); pad[:, :3] = vi
         self.blob += pad.tobytes()
         out['uv'] = self.put(rec['_uv'].astype(np.float32))
+        if rec.get('_lm'):   # lightmap atlas UVs, 0..1 as normalised uint16
+            out['uv1'] = self.put(np.clip(np.round(rec['_uv1'] * 65535), 0, 65535).astype(np.uint16))
         for g in rec['_g']:
             g = g.reshape(-1, 3)[:, ::-1].reshape(-1)  # flip winding (mirror)
             if len(g) == 0:
@@ -287,7 +335,7 @@ class Exporter:
             gpid = d['m_GameObject']['m_PathID']
             if not d['m_Enabled'] or pid in hide or gpid in box_subtrees: continue
             g = sc.go[gpid]
-            if g['layer'] in (2, 8) or not sc.active_in_hierarchy(gpid): continue
+            if not (RACE_CAMERA_MASK >> g['layer']) & 1 or not sc.active_in_hierarchy(gpid): continue
             fc, fo = sc.comp(gpid, 'MeshFilter')
             if fo is None: continue
             fd = fo.read_typetree()
@@ -307,36 +355,39 @@ class Exporter:
                 if rr is None: mats.append(-1); continue
                 nm = rr.read_typetree()['m_Name'].lower()
                 if nm in SKIP_MATS: ok = False
-                mi_ = self.material(rr)
-                if self.mats[mi_]['map'] < 0 and 'unlit' in self.mats[mi_]['shader'].lower(): ok = False
-                mats.append(mi_)
+                mats.append(self.material(rr))
             if not ok or not mats or all(m < 0 for m in mats): continue
             if builtin and 'water' not in ' '.join(self.mats[m]['name'].lower() for m in mats if m >= 0): pass
+            cast = 1 if d.get('m_CastShadows', 1) else 0
+            lmi = d.get('m_LightmapIndex', 0xFFFF)
+            lmi = lmi if lmi < 0xFFFE else -1
+            lst = d.get('m_LightmapTilingOffset') or {}
+            lm_st = [lst.get('x', 1), lst.get('y', 1), lst.get('z', 0), lst.get('w', 0)]
+            sbi = d.get('m_StaticBatchInfo') or {}
+            batched = sbi.get('subMeshCount', 0) > 0 and not builtin
             mi = self.mesh_record(mr, builtin)
             if mi < 0: continue
-            sbi = d.get('m_StaticBatchInfo') or {}
-            if sbi.get('subMeshCount', 0) > 0 and not builtin:
+            # lightmap UVs: a static batch has them in the atlas already, any other renderer moves them there with its
+            # lightmap scale / offset (exported per instance, so instances keep sharing their mesh)
+            if lmi >= 0: self.meshes[mi]['_lm'] = True
+            if batched:
                 first = sbi['firstSubMesh']
                 sb = self.static_batches.setdefault(mi, {})
                 for k, mm_ in enumerate(mats):
-                    sb[first + k] = mm_
+                    sb[first + k] = (mm_, lmi, cast)
+                if lmi >= 0: self.meshes[mi]['_lm'] = True
                 self.stats['static_renderers'] += 1
                 continue
-            sk = tuple(mats)
-            if sk not in self.matset_key:
-                self.matset_key[sk] = len(self.matsets); self.matsets.append(list(sk))
+            if lmi >= 0: self.stats['lightmapped'] += 1
             M = sc.go_world(gpid)
-            self.inst_mesh.append(mi); self.inst_set.append(self.matset_key[sk])
-            self.inst_mat.append((S @ M @ S).astype(np.float32))
+            self.inst_mesh.append(mi); self.inst_set.append(self.matset([(m, lmi, cast) for m in mats]))
+            self.inst_mat.append((S @ M @ S).astype(np.float32)); self.inst_lmst.append(lm_st if lmi >= 0 else [1, 1, 0, 0])
             self.stats['instances'] += 1
         for mi, sb in self.static_batches.items():
             n = len(self.meshes[mi]['_g'])
-            lst = [sb.get(i, -1) for i in range(n)]
-            sk = tuple(lst)
-            if sk not in self.matset_key:
-                self.matset_key[sk] = len(self.matsets); self.matsets.append(list(sk))
-            self.inst_mesh.append(mi); self.inst_set.append(self.matset_key[sk])
-            self.inst_mat.append(np.eye(4, dtype=np.float32))
+            lst = [sb.get(i, (-1, -1, 0)) for i in range(n)]
+            self.inst_mesh.append(mi); self.inst_set.append(self.matset(lst))
+            self.inst_mat.append(np.eye(4, dtype=np.float32)); self.inst_lmst.append([1, 1, 0, 0])
             self.stats['instances'] += 1
         # drop sky-scale backdrop pieces: they are far outside the play area and only produce streaks without the original skybox
         keep = []
@@ -348,19 +399,26 @@ class Exporter:
             if ext > self.max_extent: self.stats['dropped_huge'] += 1; continue
             keep.append(i)
         self.inst_mesh = [self.inst_mesh[i] for i in keep]; self.inst_set = [self.inst_set[i] for i in keep]; self.inst_mat = [self.inst_mat[i] for i in keep]
+        self.inst_lmst = [self.inst_lmst[i] for i in keep]
         # collision
         coll = self.collision()
         # serialise
-        meshes_out = [self.finalize_mesh(r) for r in self.meshes]
+        live = set(self.inst_mesh)   # a mesh replaced by its lightmapped copies may be left unused
+        meshes_out = [self.finalize_mesh(r) if i in live else {'name': r['name'], 'n': 0, 'big': False, 'pos': 0, 'nor': 0, 'uv': 0, 'groups': [], 'bb': [0] * 6}
+                      for i, r in enumerate(self.meshes)]
         self.align(4)
         inst_n = len(self.inst_mesh)
         im = np.array(self.inst_mesh, np.uint16); is_ = np.array(self.inst_set, np.uint16)
         im_off = self.put(im); is_off = self.put(is_)
         mat_off = self.put(np.array(self.inst_mat, np.float32).reshape(-1, 16)) if inst_n else 0
+        lmst_off = self.put(np.array(self.inst_lmst, np.float32).reshape(-1, 4)) if inst_n else 0
         ctri_off = self.put(coll['tri']); ctag_off = self.put(coll['tag'])
         gp.pop('_boxgos')
+        used = {l for ls in self.lmsets for l in ls if l >= 0}
+        lms = self.lightmaps(used)
         info = {'materials': self.mats, 'textures': self.texs, 'matsets': self.matsets, 'meshes': meshes_out,
-                'inst': {'n': inst_n, 'mesh': im_off, 'set': is_off, 'mat': mat_off},
+                'lmsets': self.lmsets, 'castsets': self.castsets, 'lightmaps': lms, 'lmScale': LM_K,
+                'inst': {'n': inst_n, 'mesh': im_off, 'set': is_off, 'mat': mat_off, 'lmst': lmst_off},
                 'collision': {'n': int(len(coll['tag'])), 'tri': ctri_off, 'tag': ctag_off},
                 'gameplay': gp}
         with open(self.out + '/track.json', 'w') as f: json.dump(info, f, separators=(',', ':'))
@@ -371,6 +429,50 @@ class Exporter:
         for i in range(inst_n):
             tris += sum(g[1] for g in meshes_out[self.inst_mesh[i]]['groups']) // 3
         print('visible tris (all instances):', tris)
+
+    # ---------- baked lighting ----------
+    def lightmaps(self, used):
+        """The scene's lightmaps (LightmapSettings). The circuits bake in Shadowmask mode: the colour lightmap holds the
+        indirect and baked light (RGBM in DXT5), the directional lightmap its dominant direction (rgb) and how directional
+        it is (a), the shadowmask the sun's baked occlusion in the channel its Light reports (occlusionMaskChannel)."""
+        lms, chan = None, 0
+        for o in self.sf.objects.values():
+            if o.type.name == 'LightmapSettings': lms = o.read_typetree()['m_Lightmaps']
+            elif o.type.name == 'Light':
+                d = o.read_typetree(); bo = d.get('m_BakingOutput') or {}
+                if d['m_Type'] == 1 and bo.get('occlusionMaskChannel', -1) >= 0: chan = bo['occlusionMaskChannel']
+        out = []
+        if not lms or not used: return out
+        os.makedirs(self.out + '/lm', exist_ok=True)
+        def tex(ref):
+            if not ref['m_PathID']: return None
+            r = resolve(self.sf, self.bf, ref['m_FileID'], ref['m_PathID'])
+            return r.read() if r is not None else None
+        def fit(img, m):
+            w, h = img.size
+            return img.resize((max(1, w * m // max(w, h)), max(1, h * m // max(w, h))), Image.LANCZOS) if max(w, h) > m else img
+        for i, lm in enumerate(lms):
+            if i not in used: out.append(None); continue
+            rec = {}
+            t = tex(lm['m_Lightmap'])
+            if t is not None:
+                a = np.asarray(t.image.convert('RGBA')).astype(np.float32) / 255
+                rgb = a[..., :3]
+                lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+                v = np.clip(RGBM_MAX * a[..., 3:] ** 2.2 * lin / LM_K, 0, 1)
+                enc = np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055)
+                img = fit(Image.fromarray((enc * 255 + 0.5).astype(np.uint8), 'RGB'), self.lm_max)
+                rec['light'] = f'lm/{i}_light.webp'; img.save(os.path.join(self.out, rec['light']), 'WEBP', quality=85, method=6)
+            t = tex(lm.get('m_DirLightmap') or {'m_PathID': 0})
+            if t is not None:   # linear data: kept as stored
+                img = fit(t.image.convert('RGBA'), self.dir_max)   # low frequency on the big surfaces: half size is enough
+                rec['dir'] = f'lm/{i}_dir.webp'; img.save(os.path.join(self.out, rec['dir']), 'WEBP', quality=85, method=6)
+            t = tex(lm['m_ShadowMask'])
+            if t is not None:
+                img = fit(t.image.convert('RGBA').getchannel('RGBA'[chan]), self.mask_max)
+                rec['mask'] = f'lm/{i}_mask.webp'; img.save(os.path.join(self.out, rec['mask']), 'WEBP', lossless=True, quality=100, method=6)
+            out.append(rec)
+        return out
 
     # ---------- collision ----------
     def collision(self):
@@ -514,5 +616,8 @@ if __name__ == '__main__':
     ap.add_argument('--tex-max', type=int, default=512)
     ap.add_argument('--lod', type=int, default=1)
     ap.add_argument('--max-extent', type=float, default=5000)
+    ap.add_argument('--lm-max', type=int, default=1024, help='size of the exported colour lightmaps')
+    ap.add_argument('--mask-max', type=int, default=2048, help='size of the exported shadowmasks')
+    ap.add_argument('--dir-max', type=int, default=512, help='size of the exported directional lightmaps')
     a = ap.parse_args()
-    Exporter(a.cab, a.out, a.tex_max, a.lod, a.max_extent).run()
+    Exporter(a.cab, a.out, a.tex_max, a.lod, a.max_extent, a.lm_max, a.mask_max, a.dir_max).run()
