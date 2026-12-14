@@ -182,11 +182,15 @@ export class Post {
     const W = this.w, H = this.h, prev = r.getRenderTarget();
     r.setRenderTarget(this.main); r.clear(); r.render(scene, camera);
     const depth = this.main.depthTexture, color = this.main.texture;
+    // DepthOfField.cs scales the film height with the screen height (k_FilmHeight * height / 1080) and limits the
+    // CoC to a radius in pixels, so the blur is a number of screen pixels: those of the window at its full resolution
+    // (the original renders at the window's size; the port's render scale is only a matter of speed)
+    const Hs = Math.max(1, (r.domElement.clientHeight || H / r.getPixelRatio()) * (window.devicePixelRatio || 1));
     const lens = (u) => {
       const d = p.dof, f = d.focalLength / 1000, s1 = Math.max(f, d.focusDistance);
       u.near.value = camera.near; u.far.value = camera.far; u.focus.value = d.focusDistance;
-      u.lensCoeff.value = (f * f) / (d.aperture * (s1 - f) * 0.024 * 2);
-      u.maxCoC.value = Math.min(0.05, (d.kernelSize * 4 + 6) / H); u.tDepth.value = depth;
+      u.lensCoeff.value = (f * f) / (d.aperture * (s1 - f) * 0.024 * (Hs / 1080) * 2);
+      u.maxCoC.value = Math.min(0.05, (d.kernelSize * 4 + 6) / Hs); u.tDepth.value = depth;
     };
     const F = this.mFinal.uniforms;
     F.tColor.value = color; F.texel.value.set(1 / W, 1 / H);

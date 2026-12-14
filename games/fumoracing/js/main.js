@@ -14,6 +14,7 @@ import { Hud, raceScore } from './hud.js';
 import { Menu } from './menu.js';
 import { Selection, Pick, LOCKED, LAYERS } from './select.js';
 import { Post } from './post.js';
+import { ParticleFX } from './particles.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -42,15 +43,17 @@ const FROG_BOX = { c: [-502.6, -14.69, -951.1], h: [21.26, 10.35, 17.53], rot: T
 // "render" scene: PlayerCamera and the two FakePlayerModelSpawners (Unity coordinates)
 const MENU_CAM = { p: [7.016, 0.3, 3.73], q: [0.0349, 0, 0, 0.9994], fov: 35 };
 const MENU_SPOTS = [{ p: [8.021, -0.397, 7.366], q: [0, 0.9441, 0, -0.3297] }, { p: [7.31, -0.397, 8.524], q: [0, 0.9412, 0, -0.3379] }];
-// the "render" scene's PPDOF / PPCC post-process volumes (PostProcessing v2 profile values)
+// the "render" scene's post-processing: its camera is a PlayerCamera, so the global volumes on its volume layer are
+// the camera's own (PP_BLOOM, PP_CC) and the scene's PPDOF / PPCC (priority 99: its LDR grading wins over PP_CC's
+// HDR mode). PPCC's profile also holds a bloom, but switched off: the bloom is PP_BLOOM's, the race camera's.
+const RACE_BLOOM = { intensity: 2, threshold: 1, softKnee: 0.617, diffusion: 7.64 };
 const MENU_PP = {
   dof: { focusDistance: 4.22, aperture: 5.6, focalLength: 75, kernelSize: 3 },
-  bloom: { intensity: 2, threshold: 0.73, softKnee: 1, diffusion: 4.88 },
+  bloom: RACE_BLOOM,
   grading: { temperature: -1, tint: 0, saturation: 0, brightness: -11, contrast: 12, lift: [0.9699, 0.9504, 1, 0], gamma: [1, 0.8946, 0.8213, 0.0785], gain: [0.9422, 0.9387, 1, 0] },
 };
 // the race camera (PlayerCamera prefab): PP_BLOOM and PP_CC (HDR grading, no tone mapping) are on by default (their
 // options' value 0), and each circuit's global "PP" volume grades its colours (Purple Field has none)
-const RACE_BLOOM = { intensity: 2, threshold: 1, softKnee: 0.617, diffusion: 7.64 };
 const RACE_GRADING = {
   forest: { temperature: -3, tint: -4, lift: [0.9844, 1, 0.9966, 0], gamma: [0.8042, 0.8054, 1, 0], gain: [1, 0.9475, 0.8801, 0] },
   wintermistylake: { temperature: 10, lift: [0.9516, 0.9702, 1, 0], gamma: [0.9817, 0.9758, 1, 0], gain: [0.9609, 0.951, 1, 0] },
@@ -120,8 +123,9 @@ const app = {
   record: (scene) => save.tt[scene] || null,
   fmtTime: (t) => { const ms = Math.floor(Math.max(0, t || 0) * 1000 + 1e-6); return `${pad(Math.floor(ms / 60000), 2)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`; },
   quit() { if (window.Nene && Nene.inLauncher) Nene.quit(); else if (history.length > 1) history.back(); },
-  toMenu, startSelection, startGame,
+  toMenu, startSelection, startGame, menuFumos: randomMenuFumos,
   get state() { return state; },
+  get menuFx() { return menuFx; },
 };
 window.__app = app;
 for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v);
@@ -158,7 +162,7 @@ addEventListener('keydown', unlockAudio);
 
 // ------------------------------------------------------------------ modules
 const hud = new Hud(app), menu = new Menu(app), sel = new Selection(app);
-let items = null, tracks = [], splash = null, ceremonyCv = null;
+let items = null, tracks = [], splash = null, ceremonyCv = null, menuFx = null;
 
 // ------------------------------------------------------------------ menu diorama ("render" scene)
 const menuScene = new THREE.Scene();
@@ -169,12 +173,14 @@ const menuScene = new THREE.Scene();
   menuCam.up.set(-up.x, up.y, up.z); menuCam.lookAt(menuCam.position.clone().add(new THREE.Vector3(-f.x, f.y, f.z)));
 }
 let menuRacers = [], menuTok = 0;
-/** RandomCharactersTrigger: two random characters on random vehicles every time the menu scene loads */
-async function randomMenuFumos() {
+/** RandomCharactersTrigger: two random characters on random vehicles every time the menu scene loads
+ *  (tests may name them: [{ char, vehicle }, { char, vehicle }]) */
+async function randomMenuFumos(fixed) {
   const tok = ++menuTok;
   for (const r of menuRacers) menuScene.remove(r.group); menuRacers = [];
   const chars = availableChars(), a = rnd(chars); let b = rnd(chars); for (let i = 0; i < 8 && b === a; i++) b = rnd(chars);
-  const list = await Promise.all([a, b].map((c) => Fumos.racer(UI.data, { char: c, vehicle: randomVehicle(c, 'QuickRace') }).catch(() => null)));
+  const picks = fixed || [a, b].map((c) => ({ char: c, vehicle: randomVehicle(c, 'QuickRace') }));
+  const list = await Promise.all(picks.map((o) => Fumos.racer(UI.data, o).catch(() => null)));
   if (tok !== menuTok) return;
   list.forEach((r, i) => { if (!r) return; r.group.position.copy(u2t(MENU_SPOTS[i].p)); r.group.quaternion.copy(uq(MENU_SPOTS[i].q)); menuScene.add(r.group); menuRacers.push(r); });
 }
@@ -225,7 +231,7 @@ const displayName = (c) => UI.tr(UI.data.Characters[c]._displayName, c);
 function toMenu(page = 'main') {
   sel.close(); hud.end(); hud.hideResults(); if (ceremonyCv) ceremonyCv.show(false); if (splash) splash.show(false); cer = null;
   disposeRace(); game = null; showLoading(false); setTouch(false);
-  state = 'menu'; menu.open(page); randomMenuFumos();
+  state = 'menu'; menu.open(page); randomMenuFumos(); if (menuFx) menuFx.prewarm();
 }
 function startSelection(mode) {
   menu.close(); hud.end(); hud.hideResults(); disposeRace(); setTouch(false); if (splash) splash.show(false);
@@ -464,7 +470,7 @@ function frame(now) {
       if (splashT >= SPLASH_LEN) { splash.show(false); toMenu('main'); }
       break;
     case 'menu':
-      menu.update(dt);
+      menu.update(dt); if (menuFx) menuFx.update(dt);
       if (post) { if (post.profile !== MENU_PP) post.setProfile(MENU_PP); post.render(menuScene, menuCam); } else renderer.render(menuScene, menuCam);
       break;
     case 'select': renderer.clear(); sel.update(dt); sel.backdrop.render(renderer, post, dt); break;
@@ -492,11 +498,14 @@ async function boot() {
       Fumos.init(renderer), document.fonts.load('32px Alphakind'), document.fonts.load('16px "Liberation Sans"'),
     ]);
     tracks = meta.tracks;
-    const [it, mt] = await Promise.all([
+    const [it, mt, fx] = await Promise.all([
       Items.load('assets/items', renderer), loadTrack('assets/tracks/menu', { renderer }),
+      new ParticleFX().load('assets/tracks/menu/').catch((e) => { console.warn('menu particles', e); return null; }),
       hud.load(), menu.load(), sel.load(),
     ]);
     items = it; applyEnv(menuScene, { env: MENU_ENV }); menuScene.add(mt.group); menuScene.userData.track = mt.group;
+    // the falling leaves and the light shafts (the scene's ParticlesActivator, at the default particle quality)
+    if (fx) { menuFx = fx; menuScene.add(fx.group); }
     try {
       if (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')) { post = new Post(renderer, { lite: isTouch }); post.setProfile(MENU_PP); }
     } catch (e) { console.warn('post-processing off', e); post = null; }

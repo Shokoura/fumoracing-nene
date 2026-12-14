@@ -13,6 +13,10 @@ export const lightColor = (c, k) => new THREE.Color(g2l(c[0] * k), g2l(c[1] * k)
 // their baked shadowmask (Distance Shadowmask, see track.js).
 export const SHADOW = { distance: 75, mapSize: 512 };
 export const SHADOW_FADE = { value: new THREE.Vector2(0, 1) };   // lightmapped surfaces: baked shadow weight = saturate(distance * x + y)
+// The race and menu cameras render deferred: the opaque world gets its fog from PostProcessing v2's deferred fog
+// pass, whose exp2 fog is exp2(-(density * z)^2), where Unity's forward fog is exp(-(density * z)^2). The scenes'
+// three.js fog is that thinner fog (transparent things, fogged by their own shaders, take the forward fog back).
+export const DEFERRED_FOG = Math.sqrt(Math.LN2);
 
 export function applyEnv(scene, t, { shadows = false, probes = false } = {}) {
   const e = t.env;
@@ -23,7 +27,7 @@ export function applyEnv(scene, t, { shadows = false, probes = false } = {}) {
     return;
   }
   const fogCol = srgb(e.fog.color);
-  scene.fog = new THREE.FogExp2(fogCol, e.fog.density);
+  scene.fog = e.fog.on === false ? null : new THREE.FogExp2(fogCol, e.fog.density * DEFERRED_FOG);
   if (e.sky.image) {
     // Skybox/Panoramic: tint is doubled, then exposure applied
     const k = ((e.sky.tint[0] + e.sky.tint[1] + e.sky.tint[2]) / 3) * 2 * e.sky.exposure;

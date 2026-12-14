@@ -9,8 +9,8 @@ original game files, exported by the scripts in `tools/`:
 
 * the uGUI canvases of every screen (layout, sprites, TextMeshPro fonts, tweens and animations, the English and
   Spanish phrase tables), rendered by `js/ui.js` the way Unity lays them out;
-* the scenes: the four circuits, the menu diorama, the loading scene, the selection screen's backdrop (a sprite
-  and its two smoke particle systems);
+* the scenes: the four circuits, the menu diorama with its particle systems (floating dust, sun rays, falling
+  leaves), the loading scene, the selection screen's backdrop (a sprite and its two smoke particle systems);
 * the character, skin, vehicle and item models, and the item icons;
 * the music (with its loop points), the sound effects and the engine loops, mixed through the original's mixer groups;
 * the data assets: character and vehicle stats, the item table, circuits, cup, music and unlock conditions;
@@ -71,7 +71,6 @@ Known approximations and gaps:
   gamma space as the original's graphics settings have it, and the race camera's bloom and per-circuit HDR colour
   grading. What is still approximated:
   * surfaces use a Lambert model instead of Unity's Standard BRDF, without normal maps or specular highlights;
-  * no ambient occlusion (the original's scalable AO is on by default);
   * the objects lit by light probes get the probe lighting interpolated as Unity does (per renderer, through the
     probes' tetrahedra), except that all moving objects (karts, items) share the probes at the player's kart, and
     beyond the shadow distance they don't use the probes' baked sun occlusion;
@@ -89,12 +88,15 @@ Known approximations and gaps:
 * The V key (change camera) does nothing.
 * The loading scene's fumo only bobs (its exact animation is approximated).
 * The off-screen racer indicators are placed approximately.
-* Missing details: the menu's falling leaves and faint sun-ray beams (particle systems).
+* The particle systems are simulated on the CPU with the original's settings and drawn with the decompiled
+  Particles/Standard Unlit shader, but their random numbers are not Unity's, so the dust puffs and leaves are not
+  at the same places from one frame to the next, and the stretched sun rays are centred on their particle.
 
 The screenshots of the original used for comparison were taken under Wine with a software renderer. Where they
-disagree with the game's data (mottled shadows at the start of Forest of Magic that neither the geometry, the sun
-direction nor the baked shadowmask produce, likely a depth-precision artefact of that renderer), the port follows
-the data.
+disagree with the game's data, the port follows the data: mottled shadows at the start of Forest of Magic that
+neither the geometry, the sun direction nor the baked shadowmask produce (likely a depth-precision artefact of
+that renderer), and the menu's dust and light beams, which that renderer does not draw at all (they look the same
+with the particle quality option at its lowest) but which show in the developer's own screenshots.
 
 ## Layout
 
@@ -110,6 +112,7 @@ games/fumoracing/      the game (copy this into nenecookie)
              hud.js     race HUD, GlobalHUD (countdown, minimap, results), pause
              race.js kart.js items.js world.js track.js env.js fx.js    the race
              fumos.js   character, skin and vehicle models    post.js   menu post-processing
+             particles.js   Shuriken particle systems (menu diorama)
              audio.js   music, sound effects and mixer groups
              online.js  relay networking (not reachable from the menus, as Online is off in 0.2.1)
              models.js  old model pack, used only by the dev viewers
@@ -142,6 +145,7 @@ script):
   lightmaps. Winter Misty Lake and Youkai Mountain also need `--max-extent 1e9` so the huge lake and backdrop
   pieces are kept. The game's custom Unity shaders (`LayeredHeightSurface`, `SnowySurface`, `SnowLeaves`,
   `NormalLeaves`) are emulated in `js/track.js`.
+* `export_menufx.py`: the particle systems of the menu diorama (`assets/tracks/menu/fx.json`, `fx/`).
 * `export_items.py`: the item table, icons and models. `export_env.py`: sky, fog, ambient and sun per scene.
 * `export_audio.py`, `export_audio_extra.py`, `export_audio_ui.py`: music, sound effects and engine loops.
 

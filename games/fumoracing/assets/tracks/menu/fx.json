@@ -1,0 +1,1954 @@
+{
+ "gravity": -9.81,
+ "textures": {
+  "Particle": {
+   "size": [
+    512,
+    512
+   ],
+   "filter": 2,
+   "aniso": 16,
+   "wrap": 0
+  },
+  "Default-Particle": {
+   "size": [
+    64,
+    64
+   ],
+   "filter": 1,
+   "aniso": 1,
+   "wrap": 0
+  },
+  "leaf": {
+   "size": [
+    256,
+    256
+   ],
+   "filter": 1,
+   "aniso": 1,
+   "wrap": 0
+  }
+ },
+ "systems": [
+  {
+   "name": "lightbeams/SunLight (4)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -10.890015,
+    3.639999,
+    24.700012,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.1,
+    0.1
+   ],
+   "size": [
+    35.0,
+    35.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    10.0,
+    10.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.2,
+      -0.2
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "billboard",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 1.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "Dust",
+    "blend": "fade",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "lightbeams/SunLight (2)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    2.400024,
+    3.459999,
+    19.400024,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.1,
+    0.1
+   ],
+   "size": [
+    35.0,
+    35.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    10.0,
+    10.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.2,
+      -0.2
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "billboard",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 1.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "Dust",
+    "blend": "fade",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "lightbeams/SunLight (1)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -7.359985,
+    1.540001,
+    5.940002,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.1,
+    0.1
+   ],
+   "size": [
+    35.0,
+    35.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    10.0,
+    10.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.2,
+      -0.2
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "billboard",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 1.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "Dust",
+    "blend": "fade",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "lightbeams/SunLight (7)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -21.409973,
+    4.809998,
+    18.359985,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.1,
+    0.1
+   ],
+   "size": [
+    35.0,
+    35.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    10.0,
+    10.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.2,
+      -0.2
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "billboard",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 1.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "Dust",
+    "blend": "fade",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "SunLight",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -6.27,
+    0.73,
+    8.71,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.1,
+    0.1
+   ],
+   "size": [
+    35.0,
+    35.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.97728,
+     0.86321,
+     0.01961
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    10.0,
+    10.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.2,
+      -0.2
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "billboard",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 1.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "Dust",
+    "blend": "fade",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "SunLight/SunLight (1)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -6.27,
+    0.73,
+    8.71,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.0,
+    0.0
+   ],
+   "size": [
+    3.0,
+    3.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.97728,
+     0.86321,
+     0.07843
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    5.0,
+    5.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.0,
+      -0.0
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "stretch",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 100.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "SunRay",
+    "blend": "additive",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Default-Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "lightbeams/SunLight (1)/SunLight (1)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -7.359985,
+    1.540001,
+    5.940002,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.0,
+    0.0
+   ],
+   "size": [
+    3.0,
+    3.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    5.0,
+    5.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.0,
+      -0.0
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "stretch",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 100.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "SunRay",
+    "blend": "additive",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Default-Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "lightbeams/SunLight (7)/SunLight (1)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -21.409973,
+    4.809998,
+    18.359985,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.0,
+    0.0
+   ],
+   "size": [
+    3.0,
+    3.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    5.0,
+    5.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.0,
+      -0.0
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "stretch",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 100.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "SunRay",
+    "blend": "additive",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Default-Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "lightbeams/SunLight (2)/SunLight (1)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    2.400024,
+    3.459999,
+    19.400024,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.0,
+    0.0
+   ],
+   "size": [
+    3.0,
+    3.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    5.0,
+    5.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.0,
+      -0.0
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "stretch",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 100.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "SunRay",
+    "blend": "additive",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Default-Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "lightbeams/SunLight (4)/SunLight (1)",
+   "matrix": [
+    0.063025,
+    -0.047007,
+    0.159683,
+    0.0,
+    0.112501,
+    -0.113817,
+    -0.077908,
+    0.0,
+    0.122686,
+    0.128517,
+    -0.01059,
+    0.0,
+    -10.890015,
+    3.639999,
+    24.700012,
+    1.0
+   ],
+   "scale": 0.17799,
+   "simSpeed": 1.0,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    5.0,
+    5.0
+   ],
+   "speed": [
+    0.0,
+    0.0
+   ],
+   "size": [
+    3.0,
+    3.0
+   ],
+   "rotation": [
+    0.0,
+    0.0
+   ],
+   "gravity": [
+    0.0,
+    0.0
+   ],
+   "color": {
+    "color": [
+     1.0,
+     0.95501,
+     0.73113,
+     0.07059
+    ]
+   },
+   "maxParticles": 1000,
+   "rate": [
+    5.0,
+    5.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     20.0,
+     20.0,
+     48.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      -0.0,
+      -0.0
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      -0.1,
+      -0.1
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": null,
+   "colorOverLifetime": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ],
+      [
+       1.0,
+       [
+        1.0,
+        1.0,
+        1.0
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       1.0
+      ],
+      [
+       1.0,
+       0.0
+      ]
+     ]
+    }
+   },
+   "renderer": {
+    "mode": "stretch",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 100.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": true,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "SunRay",
+    "blend": "additive",
+    "colorMode": "multiply",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "Default-Particle",
+    "softParticles": true,
+    "queue": 3000
+   }
+  },
+  {
+   "name": "Leaves (1)",
+   "matrix": [
+    -0.993598,
+    -0.003943,
+    0.112903,
+    0.0,
+    0.0,
+    0.999391,
+    0.0349,
+    0.0,
+    -0.112972,
+    0.034676,
+    -0.992993,
+    0.0,
+    4.77,
+    5.23,
+    10.51,
+    1.0
+   ],
+   "scale": 1.0,
+   "simSpeed": 0.05,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    2.0,
+    2.0
+   ],
+   "speed": [
+    0.0,
+    0.0
+   ],
+   "size": [
+    0.05,
+    0.1
+   ],
+   "rotation": [
+    -6.28319,
+    6.28319
+   ],
+   "gravity": [
+    0.25,
+    0.25
+   ],
+   "color": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        0.85613,
+        1.0,
+        0.54245
+       ]
+      ],
+      [
+       0.4912,
+       [
+        0.48207,
+        0.65094,
+        0.49535
+       ]
+      ],
+      [
+       1.0,
+       [
+        0.8549,
+        1.0,
+        0.54118
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ]
+    }
+   },
+   "maxParticles": 10000,
+   "rate": [
+    50.0,
+    50.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     -2.0
+    ],
+    "size": [
+     10.0,
+     10.0,
+     10.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      12.34,
+      12.34
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      7.6,
+      7.6
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": [
+    0.7854,
+    6.28319
+   ],
+   "colorOverLifetime": null,
+   "renderer": {
+    "mode": "billboard",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 2.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": false,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "Leaf",
+    "blend": "cutout",
+    "colorMode": "color",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "leaf",
+    "softParticles": false,
+    "queue": 2450
+   }
+  },
+  {
+   "name": "Leaves",
+   "matrix": [
+    -0.948469,
+    -0.011059,
+    0.316678,
+    0.0,
+    0.0,
+    0.999391,
+    0.0349,
+    0.0,
+    -0.316871,
+    0.033101,
+    -0.947891,
+    0.0,
+    2.58,
+    4.19,
+    25.209999,
+    1.0
+   ],
+   "scale": 1.0,
+   "simSpeed": 0.15,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": [
+    2.0,
+    2.0
+   ],
+   "speed": [
+    0.0,
+    0.0
+   ],
+   "size": [
+    0.1,
+    0.25
+   ],
+   "rotation": [
+    -6.28319,
+    6.28319
+   ],
+   "gravity": [
+    0.25,
+    0.25
+   ],
+   "color": {
+    "gradient": {
+     "mode": 0,
+     "color": [
+      [
+       0.0,
+       [
+        0.85613,
+        1.0,
+        0.54245
+       ]
+      ],
+      [
+       0.4912,
+       [
+        0.48207,
+        0.65094,
+        0.49535
+       ]
+      ],
+      [
+       1.0,
+       [
+        0.8549,
+        1.0,
+        0.54118
+       ]
+      ]
+     ],
+     "alpha": [
+      [
+       0.0,
+       1.0
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ]
+    }
+   },
+   "maxParticles": 1000,
+   "rate": [
+    50.0,
+    50.0
+   ],
+   "shape": {
+    "type": "box",
+    "center": [
+     -0.0,
+     0.0,
+     -2.0
+    ],
+    "size": [
+     25.0,
+     10.0,
+     15.0
+    ]
+   },
+   "velocity": {
+    "xyz": [
+     [
+      12.34,
+      12.34
+     ],
+     [
+      0.0,
+      0.0
+     ],
+     [
+      7.6,
+      7.6
+     ]
+    ],
+    "world": false
+   },
+   "rotationOverLifetime": [
+    0.7854,
+    6.28319
+   ],
+   "colorOverLifetime": null,
+   "renderer": {
+    "mode": "billboard",
+    "alignment": 0,
+    "sortMode": 0,
+    "minParticleSize": 0.0,
+    "maxParticleSize": 0.5,
+    "lengthScale": 2.0,
+    "velocityScale": 0.0,
+    "cameraVelocityScale": 0.0,
+    "pivot": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "freeformStretching": false,
+    "applyActiveColorSpace": true
+   },
+   "material": {
+    "name": "Leaf",
+    "blend": "cutout",
+    "colorMode": "color",
+    "cutoff": 0.5,
+    "cull": 2,
+    "color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "texture": "leaf",
+    "softParticles": false,
+    "queue": 2450
+   }
+  }
+ ]
+}
