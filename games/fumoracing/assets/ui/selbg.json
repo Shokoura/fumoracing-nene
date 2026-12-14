@@ -1,0 +1,316 @@
+{
+ "camera": {
+  "pos": [
+   -0.0,
+   0.0,
+   0.0
+  ],
+  "dir": [
+   -0.0,
+   0.0,
+   1.0
+  ],
+  "up": [
+   -0.0,
+   1.0,
+   0.0
+  ],
+  "fov": 31.3,
+  "near": 0.3,
+  "far": 1000.0,
+  "clear": [
+   0.0975,
+   0.0821,
+   0.14151
+  ],
+  "clearFlags": 2,
+  "hdr": true
+ },
+ "sprite": {
+  "sprite": "VideoBackground",
+  "pos": [
+   -0.0,
+   0.0,
+   17.37
+  ],
+  "scale": [
+   1.0,
+   1.0
+  ],
+  "size": [
+   19.62,
+   11.03
+  ],
+  "pivot": [
+   0.5,
+   0.5
+  ],
+  "color": [
+   0.83962,
+   0.68516,
+   0.68516,
+   1.0
+  ]
+ },
+ "lights": [
+  {
+   "dir": [
+    0.63929,
+    -0.212,
+    0.73916
+   ],
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "intensity": 1.2
+  },
+  {
+   "dir": [
+    -0.41552,
+    -0.07397,
+    -0.90657
+   ],
+   "color": [
+    0.50472,
+    0.79412,
+    1.0
+   ],
+   "intensity": 1.2
+  }
+ ],
+ "ambient": {
+  "mode": 1,
+  "sky": [
+   0.42453,
+   0.45734,
+   0.56604
+  ],
+  "equator": [
+   0.24507,
+   0.21151,
+   0.46226
+  ],
+  "ground": [
+   0.16753,
+   0.09211,
+   0.16981
+  ],
+  "intensity": 1.0
+ },
+ "smoke": [
+  {
+   "name": "Particle System",
+   "pos": [
+    -4.32,
+    -3.32,
+    15.97
+   ],
+   "axis": [
+    -0.0,
+    1.0,
+    0.0
+   ],
+   "simSpeed": 0.25,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": 2.0,
+   "speed": 5.0,
+   "size": 10.0,
+   "color": [
+    0.35391,
+    0.26824,
+    0.41509,
+    0.72941
+   ],
+   "rate": 4.0,
+   "shape": {
+    "type": 4,
+    "angle": 25.0,
+    "radius": 0.1599999964237213,
+    "thickness": 1.0
+   },
+   "colorOverLifetime": {
+    "color": [
+     [
+      0.0,
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ],
+     [
+      1.0,
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    ],
+    "alpha": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.5,
+      1.0
+     ],
+     [
+      1.0,
+      0.0
+     ]
+    ]
+   },
+   "tiles": [
+    9,
+    9
+   ],
+   "frameOverTime": {
+    "scalar": 0.9998999834060669,
+    "keys": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ]
+   },
+   "maxParticleSize": 1.0,
+   "sortMode": 0,
+   "sortingOrder": 1,
+   "material": {
+    "name": "SmokeFX",
+    "color": [
+     0.82075,
+     0.82075,
+     0.82075,
+     1.0
+    ],
+    "floats": {
+     "_DstBlend": 10.0,
+     "_Glossiness": 0.0,
+     "_LightingEnabled": 1.0,
+     "_Metallic": 0.0,
+     "_Mode": 2.0,
+     "_SpecularHighlights": 1.0,
+     "_SrcBlend": 5.0
+    },
+    "texture": "tsmoke"
+   }
+  },
+  {
+   "name": "Particle System (1)",
+   "pos": [
+    5.68,
+    -3.32,
+    15.53
+   ],
+   "axis": [
+    -0.0,
+    1.0,
+    0.0
+   ],
+   "simSpeed": 0.25,
+   "duration": 5.0,
+   "looping": true,
+   "prewarm": true,
+   "lifetime": 2.0,
+   "speed": 5.0,
+   "size": 10.0,
+   "color": [
+    0.35391,
+    0.26824,
+    0.41509,
+    0.72941
+   ],
+   "rate": 4.0,
+   "shape": {
+    "type": 4,
+    "angle": 25.0,
+    "radius": 0.1599999964237213,
+    "thickness": 1.0
+   },
+   "colorOverLifetime": {
+    "color": [
+     [
+      0.0,
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ],
+     [
+      1.0,
+      [
+       1.0,
+       1.0,
+       1.0
+      ]
+     ]
+    ],
+    "alpha": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.5,
+      1.0
+     ],
+     [
+      1.0,
+      0.0
+     ]
+    ]
+   },
+   "tiles": [
+    9,
+    9
+   ],
+   "frameOverTime": {
+    "scalar": 0.9998999834060669,
+    "keys": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ]
+   },
+   "maxParticleSize": 1.0,
+   "sortMode": 0,
+   "sortingOrder": 1,
+   "material": {
+    "name": "SmokeFX",
+    "color": [
+     0.82075,
+     0.82075,
+     0.82075,
+     1.0
+    ],
+    "floats": {
+     "_DstBlend": 10.0,
+     "_Glossiness": 0.0,
+     "_LightingEnabled": 1.0,
+     "_Metallic": 0.0,
+     "_Mode": 2.0,
+     "_SpecularHighlights": 1.0,
+     "_SrcBlend": 5.0
+    },
+    "texture": "tsmoke"
+   }
+  }
+ ]
+}

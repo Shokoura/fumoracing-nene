@@ -9,7 +9,8 @@ original game files, exported by the scripts in `tools/`:
 
 * the uGUI canvases of every screen (layout, sprites, TextMeshPro fonts, tweens and animations, the English and
   Spanish phrase tables), rendered by `js/ui.js` the way Unity lays them out;
-* the scenes: the four circuits, the menu diorama, the loading scene;
+* the scenes: the four circuits, the menu diorama, the loading scene, the selection screen's backdrop (a sprite
+  and its two smoke particle systems);
 * the character, skin, vehicle and item models, and the item icons;
 * the music (with its loop points), the sound effects and the engine loops, mixed through the original's mixer groups;
 * the data assets: character and vehicle stats, the item table, circuits, cup, music and unlock conditions;
@@ -33,8 +34,8 @@ Screens were checked side by side against screenshots of the original exe.
 ## Install
 
 Copy the folder `games/fumoracing` into the `games/` directory of nenecookie. That is all: `game.json`,
-`icon.png` and `assets/` are included, there is no build step. About 99 MB in total (circuits and the menu diorama
-65 MB, audio 17 MB, characters and vehicles 13 MB, UI 3.5 MB); `"cache": true` lets the browser keep it.
+`icon.png` and `assets/` are included, there is no build step. About 105 MB in total (circuits and the menu diorama
+70 MB, audio 17 MB, characters, vehicles and items 12 MB, UI 4.3 MB); `"cache": true` lets the browser keep it.
 
 ## Controls
 
@@ -134,6 +135,8 @@ script):
 
 * `export_ui.py`: the canvases of the menu, selection, HUD, GlobalHUD, splash and ceremony scenes, sprites,
   phrases and the data assets (`assets/ui/`); `anim.py` decodes the Animator clips.
+* `export_selbg.py`: the 3D backdrop of the selection scene, behind its canvas: camera, sprite, lights and the
+  smoke particle systems (`assets/ui/selbg.json`, `tsmoke.webp`).
 * `export_fumos.py`: every character, skin and vehicle model (`assets/fumos/`).
 * `export_track.py <CAB-name> out/<id> --tex-max 1024 --lod 1`: a circuit or the menu diorama, with its
   lightmaps. Winter Misty Lake and Youkai Mountain also need `--max-extent 1e9` so the huge lake and backdrop

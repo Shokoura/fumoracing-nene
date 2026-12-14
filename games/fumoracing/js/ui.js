@@ -86,9 +86,8 @@ const ANIMATED = new Set();
 // UI materials with a scrolling texture (MovingPattern1 / MovingPattern2: _MainTex tiled by its scale and
 // scrolled by _Speed / _Speed2 per second, tinted by _Color or a ShaderColorComponent)
 const PATTERNS = new Set(); let clock = 0;
-// TestUIMat blends additively (Blend SrcAlpha One); the selection cursor pattern adds to the slot below it in
-// the original as well (measured on its screenshots: the character stays visible under the red cursor)
-const additive = (name, m) => name === 'MovingPattern1' || !!(m && m.f && m.f._BUILTIN_DstBlend === 1);
+// additive materials (Blend SrcAlpha One): TestUIMat, and the moving patterns' shader Unlit/UIMovingPattern
+const additive = (name, m) => /^MovingPattern/.test(name) || !!(m && m.f && m.f._BUILTIN_DstBlend === 1);
 // Unity streamed curve: on [t_i, t_i+1) value = ((c0*x + c1)*x + c2)*x + c3, x = t - t_i (the first key, at -1, is the initial value)
 function evalCurve(k, t) {
   let i = 0; for (let j = 1; j < k.length; j++) { if (k[j][0] <= t) i = j; else break; }
@@ -109,6 +108,10 @@ export class Node {
     if (d.r) this.r = d.r.slice(); else this.r = [0, 0, 1, 1, 0, 0, 0, 0, 0.5, 0.5];
     this.s = d.s ? d.s.slice() : [1, 1]; this.z = d.z || 0; this.ox = 0; this.oy = 0;
     if (d.cg != null) this.alpha = d.cg;
+    // a nested Canvas that overrides sorting is drawn in its own batch, before or after its root canvas: the
+    // selection's moving patterns (sort -7 and -5, root 1) go under everything else, the cursors' under the
+    // character slots and the player boxes' under the boxes' own sprites
+    if (parent && d.canvas && d.canvas.override) { const dz = Math.round(d.canvas.sort - ((cv.data.root.canvas || {}).sort || 0)); if (dz) el.style.zIndex = String(dz); }
     // a Mask clips its maskable children only: those go in a masked box, the rest beside it
     if (d.mask && !d.lay && (d.k || []).some(notMaskable)) { this.box = document.createElement('div'); this.box.className = 'um'; }
     if (d.img && !d.img.off) this.buildImage(d.img);

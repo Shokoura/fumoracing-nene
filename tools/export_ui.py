@@ -164,12 +164,8 @@ def linear_alpha(im):
 
 
 def save_sprite(im, key):
-    from PIL import Image, ImageDraw
+    from PIL import Image
     im = im.convert('RGBA')
-    if key == 'CupCircle':  # packed in an atlas UnityPy crops wrongly; it is a plain white disc (mask)
-        big = Image.new('L', (im.width * 4, im.height * 4), 0)
-        ImageDraw.Draw(big).ellipse((4, 4, big.width - 5, big.height - 5), fill=255)
-        im = Image.new('RGBA', im.size, (255, 255, 255, 0)); im.putalpha(big.resize(im.size, Image.LANCZOS))
     if max(im.size) > 1920:
         k = 1920 / max(im.size); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     im = linear_alpha(im)

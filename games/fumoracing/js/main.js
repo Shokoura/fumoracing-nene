@@ -467,7 +467,7 @@ function frame(now) {
       menu.update(dt);
       if (post) { if (post.profile !== MENU_PP) post.setProfile(MENU_PP); post.render(menuScene, menuCam); } else renderer.render(menuScene, menuCam);
       break;
-    case 'select': renderer.clear(); sel.update(dt); break;
+    case 'select': renderer.clear(); sel.update(dt); sel.backdrop.render(renderer, post, dt); break;
     case 'loading': loadT += dt; loadPivot.position.y = Math.sin(loadT * LOADING.rate) * LOADING.amp; renderer.render(loadScene, loadCam); break;
     case 'race': updateRace(dt); break;
     case 'results': updateResults(dt); break;

@@ -14,6 +14,7 @@ import { Page, tapPrompts, sfxName } from './nav.js';
 import { Fumos } from './fumos.js';
 import { LIGHT_K, lightColor } from './env.js';
 import { mouseHover } from './input.js';
+import { SelBackdrop } from './selbg.js';
 
 const ref = (s) => (typeof s === 'string' && s[0] === '@' ? s.slice(1) : null);
 const spr = (s) => (typeof s === 'string' ? s.replace(/^spr:/, '') : null);
@@ -83,7 +84,8 @@ export class Selection {
   async load() {
     const app = this.app, cv = this.cv = await loadCanvas('selection', { z: 10, root: app.uiRoot });
     cv.show(false);
-    cv.$('bg').setActive(true); // full-screen background behind the panels
+    // behind the panels: the scene's 3D backdrop (the canvas's own bg image is off in the original too)
+    this.backdrop = await new SelBackdrop().load();
     tapPrompts(cv.root, app.input);
     this.loadChar(); this.loadCustom(); this.loadCup();
   }
@@ -93,7 +95,7 @@ export class Selection {
     const gm = (D().GameModes[mode] || [])[0];
     this.mode = mode; this.gm = gm ? gm[1] : { _maxPlayers: 8, _defaultLaps: 5 };
     this.modules = MODULES[mode] || MODULES.QuickRace;
-    this.cv.show(true);
+    this.cv.show(true); this.backdrop.prewarm();
     for (const n of [this.cs, this.cu, this.cups]) n.setActive(false);
     this.enter('char', true);
   }
