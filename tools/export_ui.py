@@ -147,6 +147,22 @@ def save_mask_variant(key):
     SPR_META[key] = SPR_META[key][:7] + [1]
 
 
+def linear_alpha(im):
+    """The game draws its UI in linear colour space, so translucent pixels blend in linear light where a browser blends
+    sRGB values. Remaps each pixel's alpha as js/ui.js linAlpha() does for colours: exact for black and for white over
+    black, weighted by the pixel's luminance in between."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(im, np.float64) / 255.0
+    al = a[..., 3]; part = (al > 0) & (al < 1)
+    if not part.any(): return im
+    L = a[..., 0] * 0.2126 + a[..., 1] * 0.7152 + a[..., 2] * 0.0722
+    na = (1 - L) * (1 - np.power(1 - al, 1 / 2.2)) + L * np.power(al, 1 / 2.2)
+    out = np.asarray(im).copy()
+    out[..., 3] = np.where(part, np.clip(np.round(na * 255), 1, 255), out[..., 3]).astype(np.uint8)
+    return Image.fromarray(out, 'RGBA')
+
+
 def save_sprite(im, key):
     from PIL import Image, ImageDraw
     im = im.convert('RGBA')
@@ -156,6 +172,7 @@ def save_sprite(im, key):
         im = Image.new('RGBA', im.size, (255, 255, 255, 0)); im.putalpha(big.resize(im.size, Image.LANCZOS))
     if max(im.size) > 1920:
         k = 1920 / max(im.size); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    im = linear_alpha(im)
     path = os.path.join(out_dir, 'spr', key + '.webp')
     if im.width * im.height <= 360 * 360:
         im.save(path, 'WEBP', lossless=True, method=6)

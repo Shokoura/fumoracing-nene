@@ -78,8 +78,9 @@ Known approximations and gaps:
     decompiled ones, without the leaves' wind sway;
   * the canopy of Forest of Magic and of the menu comes out greener than in the screenshots of the original,
     although the leaf shader, its colours and its noise texture are the game's. The cause was not found.
-* The uGUI blends translucent colours in linear light; `js/ui.js` emulates that by adjusting alpha, which is
-  close but not exact.
+* The uGUI blends in linear light. The port blends in sRGB, so it compensates: `js/ui.js` adjusts the alpha of
+  translucent colours, and `export_ui.py` remaps the partial alpha of the sprites to match. This is close, but
+  not exact.
 * The Grand Prix ceremony is a simple placeholder; the results screen renders the fumo differently.
 * Custom Race's "UFO" item type plays like Default. The Grand Prix extra items for players with few points
   are not ported.

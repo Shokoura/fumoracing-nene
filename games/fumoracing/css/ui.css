@@ -9,9 +9,11 @@
 .ug { position: absolute; inset: 0; pointer-events: none; box-sizing: border-box; }
 .um { position: absolute; inset: 0; pointer-events: none; }
 canvas.ug { width: 100%; height: 100%; }
-.ut { position: absolute; display: grid; pointer-events: none; color: #fff; font-kerning: normal; }
+/* one grid cell the size of the TMP rect: text that overflows it keeps its alignment (centred text overflows
+   both ways, bottom-aligned text upwards), as in TextMeshPro, instead of growing the row downwards */
+.ut { position: absolute; display: grid; grid-template: 100% / 100%; pointer-events: none; color: #fff; font-kerning: normal; }
 .ut > span { grid-area: 1 / 1; white-space: inherit; }
 .ut .grad { -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .ut i.ms { display: inline-block; font-style: normal; text-align: center; }
-.fitw > .ut { position: relative; inset: auto !important; height: 100%; }
-.fith > .ut { position: relative; inset: auto !important; width: 100%; }
+.fitw > .ut { position: relative; inset: auto !important; height: 100%; grid-template-columns: auto; }
+.fith > .ut { position: relative; inset: auto !important; width: 100%; grid-template-rows: auto; }
