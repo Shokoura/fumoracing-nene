@@ -164,7 +164,8 @@ export const Fumos = {
       if (!o.isMesh) return;
       o.material = o.material.map((m) => {
         if (!m.userData.kart) return m;
-        const c = m.clone(); const u = {}; for (const [k, v] of Object.entries(m.userData.kart)) u[k] = { value: v.value && v.value.clone ? v.value.clone() : v.value };
+        // colours are copied; textures are shared (a clone made before its image has loaded would be uploaded empty)
+        const c = m.clone(); const u = {}; for (const [k, v] of Object.entries(m.userData.kart)) u[k] = { value: v.value && v.value.clone && !v.value.isTexture ? v.value.clone() : v.value };
         u.uColA.value = srgbColor(colors._colorA); u.uColB.value = srgbColor(colors._colorB);
         c.userData = { kart: u }; c.onBeforeCompile = (sh) => { m.onBeforeCompile(sh); Object.assign(sh.uniforms, u); };
         c.customProgramCacheKey = m.customProgramCacheKey;

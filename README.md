@@ -78,7 +78,7 @@ Known approximations and gaps:
     probes' tetrahedra), except that all moving objects (karts, items) share the probes at the player's kart, and
     beyond the shadow distance they don't use the probes' baked sun occlusion;
   * the grass, rock, terrain, water and retro shaders are approximations; the leaf and bark shaders follow the
-    decompiled ones, without the leaves' wind sway;
+    decompiled ones, the leaves' wind sway (and its moving shadows) included;
   * material colours stored as HDR (a component above 1, as in the leaf shaders' second colour) are used as
     stored, while the others are converted from sRGB to linear. That is what makes the menu canopy match the
     original's screenshots, but why Unity passes them that way was not established.

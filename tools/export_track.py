@@ -203,13 +203,15 @@ class Exporter:
         elif shl in ('custom/snowleaves', 'custom/normalleaves'):
             # decompiled (both compile to the same code): albedo = lerp(tex, _Color, g) * lerp(_Color, _Color2, w) *
             # lerp(1, _Color3, w2), g = saturate((local y + _HeightOffset) / _Height * (1 - _HeightOff)), w from the
-            # _Noise texture at world XZ * 0.003 (w2 needs the global _MeltingFactor, never set: 0); emission albedo * _Intensity
+            # _Noise texture at world XZ * 0.003 (w2 needs the global _MeltingFactor, never set: 0); emission albedo * _Intensity.
+            # Their vertex programs (the deferred and the shadow caster pass) add the wind: wind = [_WindSpeed, _WindIntensity]
             tn, _, _ = tex_of('_Noise')
             hk = 1 - floats.get('_HeightOff', 1)
             m['layer'] = {'kind': 'leaves', 'noise': tn, 'c1': material_linear(cols.get('_Color', {'r': 1, 'g': 1, 'b': 1})),
                           'c2': material_linear(cols.get('_Color2', {'r': 1, 'g': 1, 'b': 1})),
                           'height': round(floats.get('_Height', 0), 4), 'hoff': round(floats.get('_HeightOffset', 0), 4), 'hk': round(hk, 4),
-                          'intensity': round(floats.get('_Intensity', 0), 4)}
+                          'intensity': round(floats.get('_Intensity', 0), 4),
+                          'wind': [round(floats.get('_WindSpeed', 0), 4), round(floats.get('_WindIntensity', 0), 4)]}
             m['color'] = [1.0, 1.0, 1.0, 1.0]
             m['cut'] = round(max(floats.get('_ClipVa', 0.5), floats.get('_Cutoff', 0)), 4)
         elif shl == 'custom/snowysurface':

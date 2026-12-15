@@ -7,7 +7,7 @@ import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Fumos } from './fumos.js';
 import { Items, ITEM_SFX } from './items.js';
-import { loadTrack } from './track.js';
+import { loadTrack, windTime } from './track.js';
 import { applyEnv, updateSunShadow, setProbe, LIGHT_K } from './env.js';
 import { Race } from './race.js';
 import { Hud, raceScore } from './hud.js';
@@ -471,6 +471,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   input.update(dt);
   updateTweens(dt);
+  if (!paused) windTime.value += dt;   // Unity's _Time stops with the game
   switch (state) {
     case 'splash':
       splashT += dt; renderer.clear();

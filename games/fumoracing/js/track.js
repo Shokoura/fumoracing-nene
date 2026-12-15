@@ -216,21 +216,60 @@ function frontNormalBothSides(mat) {
   mat.customProgramCacheKey = function () { return prevKey.call(this) + '|nf'; };
 }
 
+/** Unity's _Time.y for the leaves' wind: seconds of game time (main.js advances it, except while the game is paused) */
+export const windTime = { value: 0 };
+
+// The leaves' vertex programs (decompiled; the deferred and the shadow-caster pass alike) move every vertex along
+// (1, 1, 1) of its object space by (_Noise(world x + _Time.x * _WindSpeed, world y).r - 0.5) * _WindIntensity * uv.y,
+// the noise read at mip 0 at the vertex's undisplaced world position (X mirrored here; _Time.x = _Time.y / 20)
+const WIND_UNIFORMS = 'uniform sampler2D uNoise; uniform vec2 uWind; uniform float uWindT;';
+const WIND_VERTEX = `
+#ifdef USE_INSTANCING
+  mat4 lwM = modelMatrix * instanceMatrix;
+#else
+  mat4 lwM = modelMatrix;
+#endif
+  {
+    vec3 w0 = ( lwM * vec4( position, 1.0 ) ).xyz;
+    float wd = ( textureLod( uNoise, vec2( uWindT * 0.05 * uWind.x - w0.x, w0.y ), 0.0 ).r - 0.5 ) * uWind.y * uv.y;
+    transformed += vec3( -wd, wd, wd );
+  }`;
+const windOf = (L, texs) => (L.wind && L.wind[1] && L.noise >= 0 && texs[L.noise] ? L.wind : null);
+
+/** the shadow-map depth material of a leaves material with wind: the shadows move with the leaves */
+function windDepth(L, texs) {
+  const u = { uNoise: { value: texs[L.noise] }, uWind: { value: new THREE.Vector2(L.wind[0], L.wind[1]) }, uWindT: windTime };
+  const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  dm.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + WIND_UNIFORMS)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WIND_VERTEX);
+  };
+  dm.customProgramCacheKey = () => 'leafwind';
+  dm.userData.reach = Math.abs(L.wind[1]) * 0.5 * Math.sqrt(3);   // the farthest a vertex moves (uv.y <= 1)
+  return dm;
+}
+
 // Custom/SnowLeaves and Custom/NormalLeaves (decompiled, the same code): the texture tinted towards _Color up the
 // height, then by _Color..._Color2 through a world-space noise; _Color3 needs the global _MeltingFactor (left at 0)
 function applyLeaves(mat, L, texs) {
   const noise = L.noise >= 0 ? texs[L.noise] : null;
+  const wind = windOf(L, texs);
   const u = {
     uNoise: { value: noise }, uC1: { value: new THREE.Vector3(...L.c1) }, uC2: { value: new THREE.Vector3(...L.c2) },
     uLH: { value: new THREE.Vector4(L.height || 0, L.hoff || 0, L.hk || 0, L.intensity || 0) },
+    uWind: { value: new THREE.Vector2(...(wind || [0, 0])) }, uWindT: windTime,
   };
   const grad = L.hk && L.height;   // with _HeightOff = 1 (or no height) the gradient is 0
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
+    // the height gradient uses the undisplaced object-space position, the noise tint the displaced world position
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vLY;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY = position.y;\n'
-        + '#ifdef USE_INSTANCING\n vWP = (modelMatrix * instanceMatrix * vec4(position,1.)).xyz;\n#else\n vWP = (modelMatrix * vec4(position,1.)).xyz;\n#endif');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vLY;' + (wind ? '\n' + WIND_UNIFORMS : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLY = position.y;\n' + (wind
+        ? WIND_VERTEX + '\nvWP = ( lwM * vec4( transformed, 1.0 ) ).xyz;'
+        : '#ifdef USE_INSTANCING\n vWP = (modelMatrix * instanceMatrix * vec4(position,1.)).xyz;\n#else\n vWP = (modelMatrix * vec4(position,1.)).xyz;\n#endif'));
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vLY;\nuniform sampler2D uNoise; uniform vec3 uC1; uniform vec3 uC2; uniform vec4 uLH;')
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -243,7 +282,7 @@ function applyLeaves(mat, L, texs) {
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uLH.w;');
   };
-  mat.customProgramCacheKey = () => `leaves${noise ? 1 : 0}${grad ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `leaves${noise ? 1 : 0}${grad ? 1 : 0}${wind ? 1 : 0}`;
 }
 
 function applySnowy(mat, L, texs) {
@@ -301,6 +340,8 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
 
   // ---- materials ----
   const texCache = new Map();
+  // leaves with wind: their own shadow depth material, so the geometry using them is kept in meshes of their own
+  const windDepths = info.materials.map((m) => (m.layer?.kind === 'leaves' && windOf(m.layer, texs) ? windDepth(m.layer, texs) : null));
   const mats = info.materials.map((m) => {
     let map = m.map >= 0 ? texs[m.map] : null;
     if (map && (m.rep[0] !== 1 || m.rep[1] !== 1 || m.off[0] || m.off[1])) {
@@ -358,27 +399,30 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
   });
 
   const castOf = (si, j) => (info.castsets ? info.castsets[si][j] : 1);
-  /** the geometry of mesh mi with material set si: one entry per value of the cast-shadow flag of its groups */
+  /** the geometry of mesh mi with material set si: one entry per value of the cast-shadow flag of its groups, and one
+   * for each leaves material with wind (its shadow depth material goes with it) */
   function geometryFor(mi, si, pr = false) {
     const m = meshes[mi], matset = info.matsets[si], lmset = info.lmsets?.[si];
     pr = pr || !!m.probe;
-    const byCast = [[], []];
+    const sets = new Map();
     m.rec.groups.forEach((gr, i) => {
       const [off, cnt] = gr;
       const j = Math.min(i, matset.length - 1), mat = matset[j];
       if (!cnt || mat < 0) return;
       const arr = m.rec.big ? new Uint32Array(buf, off, cnt) : new Uint16Array(buf, off, cnt);
-      byCast[castOf(si, j) ? 1 : 0].push({ arr, mat: matFor(mat, m.uv1 && lmset ? lmset[j] : -1, pr) });
+      const cast = castOf(si, j) ? 1 : 0, depth = windDepths[mat];
+      const key = cast * 1024 + (depth ? mat + 1 : 0);
+      if (!sets.has(key)) sets.set(key, { cast, depth, parts: [] });
+      sets.get(key).parts.push({ arr, mat: matFor(mat, m.uv1 && lmset ? lmset[j] : -1, pr) });
     });
     const out = [];
-    byCast.forEach((parts, cast) => {
-      if (!parts.length) return;
+    // the entries share their vertex buffers
+    const attrs = { position: new THREE.BufferAttribute(m.pos, 3), normal: new THREE.BufferAttribute(m.nor, 3), uv: new THREE.BufferAttribute(m.uv, 2) };
+    if (m.uv1) attrs.uv1 = new THREE.BufferAttribute(m.uv1, 2, true);
+    if (m.probe) attrs.probeId = new THREE.BufferAttribute(m.probe, 1);
+    sets.forEach(({ cast, depth, parts }) => {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
-      if (m.uv1) g.setAttribute('uv1', new THREE.BufferAttribute(m.uv1, 2, true));
-      if (m.probe) g.setAttribute('probeId', new THREE.BufferAttribute(m.probe, 1));
+      for (const k in attrs) g.setAttribute(k, attrs[k]);
       const total = parts.reduce((t, p) => t + p.arr.length, 0);
       const idx = m.rec.big || m.rec.n > 65535 ? new Uint32Array(total) : new Uint16Array(total);
       let p = 0;
@@ -392,7 +436,8 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       }
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere(); g.computeBoundingBox();
-      out.push({ geometry: g, materials: order, cast: !!cast });
+      if (depth) g.boundingSphere.radius += depth.userData.reach;
+      out.push({ geometry: g, materials: order, cast: !!cast, depth });
     });
     return out;
   }
@@ -437,17 +482,19 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       const mat = matFor(matset[j], m.uv1 && lmset ? lmset[j] : -1, !!m.probe), cast = castOf(si, j) ? 1 : 0;
       if (!slotOf.has(mat)) { slotOf.set(mat, slots.length); slots.push(mat); }
       const slot = slotOf.get(mat);
+      // leaves with wind go to meshes of their own, with their shadow depth material
+      const depth = windDepths[matset[j]], wk = depth ? matset[j] + 1 : 0;
       const arr = rec.big ? new Uint32Array(buf, off, cnt) : new Uint16Array(buf, off, cnt);
       for (let t = 0; t < cnt; t += 3) {
         const a = arr[t] * 3, b = arr[t + 1] * 3, c = arr[t + 2] * 3;
         const cx = (pos[a] + pos[b] + pos[c]) / 3, cz = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
-        const key = (Math.floor(cx / CELL) * 4096 + Math.floor(cz / CELL)) * 2 + cast;
-        let cell = cells.get(key); if (!cell) { cell = { cast, s: [] }; cells.set(key, cell); }
+        const key = ((Math.floor(cx / CELL) * 4096 + Math.floor(cz / CELL)) * 2 + cast) * 1024 + wk;
+        let cell = cells.get(key); if (!cell) { cell = { cast, depth, s: [] }; cells.set(key, cell); }
         (cell.s[slot] || (cell.s[slot] = [])).push(arr[t], arr[t + 1], arr[t + 2]);
       }
     });
     const out = [];
-    for (const { cast, s: cell } of cells.values()) {
+    for (const { cast, depth, s: cell } of cells.values()) {
       let total = 0; for (const x of cell) if (x) total += x.length;
       const idx = new Uint32Array(total); let p = 0;
       const g = new THREE.BufferGeometry();
@@ -465,7 +512,8 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
       g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-      out.push({ geometry: g, materials: slots, cast: !!cast });
+      if (depth) g.boundingSphere.radius += depth.userData.reach;
+      out.push({ geometry: g, materials: slots, cast: !!cast, depth });
     }
     return out;
   }
@@ -478,12 +526,13 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       for (const c of chunked(b.mi, b.si)) {
         const mesh = new THREE.Mesh(c.geometry, c.materials.length === 1 ? c.materials[0] : c.materials);
         mesh.matrixAutoUpdate = false; mesh.castShadow = c.cast; mesh.receiveShadow = true;
+        if (c.depth) mesh.customDepthMaterial = c.depth;
         group.add(mesh); drawCalls++;
       }
       continue;
     }
     const pr = !!instProbe && b.mats.some((i) => instProbe[i]);
-    for (const { geometry, materials, cast } of geometryFor(b.mi, b.si, pr)) {
+    for (const { geometry, materials, cast, depth } of geometryFor(b.mi, b.si, pr)) {
       let obj;
       if (b.mats.length === 1 && plainLm(b.mats[0]) && !pr) {
         obj = new THREE.Mesh(geometry, materials.length === 1 ? materials[0] : materials);
@@ -501,6 +550,7 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
         obj.computeBoundingSphere();
       }
       obj.frustumCulled = true; obj.castShadow = cast; obj.receiveShadow = true;
+      if (depth) obj.customDepthMaterial = depth;
       group.add(obj); drawCalls++;
     }
   }
