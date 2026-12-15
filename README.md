@@ -79,8 +79,9 @@ Known approximations and gaps:
     beyond the shadow distance they don't use the probes' baked sun occlusion;
   * the grass, rock, terrain, water and retro shaders are approximations; the leaf and bark shaders follow the
     decompiled ones, without the leaves' wind sway;
-  * the canopy of Forest of Magic and of the menu comes out greener than in the screenshots of the original,
-    although the leaf shader, its colours and its noise texture are the game's. The cause was not found.
+  * material colours stored as HDR (a component above 1, as in the leaf shaders' second colour) are used as
+    stored, while the others are converted from sRGB to linear. That is what makes the menu canopy match the
+    original's screenshots, but why Unity passes them that way was not established.
 * The uGUI blends in linear light. The port blends in sRGB, so it compensates: `js/ui.js` adjusts the alpha of
   translucent colours, and `export_ui.py` remaps the partial alpha of the sprites to match. This is close, but
   not exact.

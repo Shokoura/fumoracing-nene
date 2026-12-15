@@ -33,6 +33,14 @@ def unity_linear(v):
     return v ** 2.2
 
 
+def material_linear(c):
+    """A material colour as the original's shaders receive it: an sRGB colour is linearised, but an HDR one (a
+    component above 1) arrives as stored. Measured: the menu canopy (Custom/SnowLeaves, _Color2 = (1.14, 2.25, 0.50))
+    matches the original's screenshots only with _Color2 as stored, while its _Color (all below 1) is linearised."""
+    v = [c[k] for k in 'rgb']
+    return [round(x, 4) for x in v] if max(v) > 1.0 else [round(unity_linear(x), 4) for x in v]
+
+
 def builtin_mesh(kind):
     """vertices (n,3), normals, uv, tris -> in unity space"""
     if kind == 'cube':
@@ -197,10 +205,9 @@ class Exporter:
             # lerp(1, _Color3, w2), g = saturate((local y + _HeightOffset) / _Height * (1 - _HeightOff)), w from the
             # _Noise texture at world XZ * 0.003 (w2 needs the global _MeltingFactor, never set: 0); emission albedo * _Intensity
             tn, _, _ = tex_of('_Noise')
-            lin = lambda c: [round(unity_linear(c[k]), 4) for k in 'rgb']
             hk = 1 - floats.get('_HeightOff', 1)
-            m['layer'] = {'kind': 'leaves', 'noise': tn, 'c1': lin(cols.get('_Color', {'r': 1, 'g': 1, 'b': 1})),
-                          'c2': lin(cols.get('_Color2', {'r': 1, 'g': 1, 'b': 1})),
+            m['layer'] = {'kind': 'leaves', 'noise': tn, 'c1': material_linear(cols.get('_Color', {'r': 1, 'g': 1, 'b': 1})),
+                          'c2': material_linear(cols.get('_Color2', {'r': 1, 'g': 1, 'b': 1})),
                           'height': round(floats.get('_Height', 0), 4), 'hoff': round(floats.get('_HeightOffset', 0), 4), 'hk': round(hk, 4),
                           'intensity': round(floats.get('_Intensity', 0), 4)}
             m['color'] = [1.0, 1.0, 1.0, 1.0]

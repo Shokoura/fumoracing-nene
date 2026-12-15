@@ -308,8 +308,12 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
       if (!texCache.has(k)) { const c = map.clone(); c.needsUpdate = true; c.repeat.set(m.rep[0], m.rep[1]); c.offset.set(m.off[0], m.off[1]); texCache.set(k, c); }
       map = texCache.get(k);
     }
+    // material colours are stored in sRGB and linearised, except HDR ones (a component above 1): the original's
+    // shaders get those as stored (see material_linear in tools/export_track.py)
+    const color = new THREE.Color(m.color[0], m.color[1], m.color[2]);
+    if (Math.max(m.color[0], m.color[1], m.color[2]) <= 1) color.convertSRGBToLinear();
     const mat = new (m.unlit ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial)({
-      map, color: new THREE.Color(m.color[0], m.color[1], m.color[2]).convertSRGBToLinear(),
+      map, color,
       side: m.double ? THREE.DoubleSide : THREE.FrontSide,
       // Unity's shadow pass draws front faces, three.js back faces: single-sided cut-out cards facing the sun would cast
       // nothing (closed meshes cast the same either way, and back faces keep their lit sides free of shadow acne)
