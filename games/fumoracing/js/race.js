@@ -2,7 +2,7 @@
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { Kart, T } from './kart.js';
 import { World } from './world.js';
-import { Particles, makeShadow, makeOfuda, makeFlame, makeRing, makeTag } from './fx.js';
+import { Particles, makeShadow, makeOfuda, makeFlame, makeRing } from './fx.js';
 import { Fumos } from './fumos.js';
 
 const TAU = Math.PI * 2;
@@ -14,6 +14,7 @@ const _c = new THREE.Color();
 export const DIFFICULTY = { easy: { skill: 0.84, rubber: 0.05 }, normal: { skill: 0.92, rubber: 0.07 }, hard: { skill: 1.0, rubber: 0.09 } };
 export const ITEM_GIVE_TIME = 2.0;   // PlayerItems._timeItemGive: the roulette runs this long before the item can be used
 const COUNT_DELAY = 0.6;            // grid shown before the first number of the countdown
+const ONLINE_END = 40;              // online: seconds the race goes on after the first player finished
 // the kart's origin (T.originLift above the ground): the vehicle and the fumo sit at VehicleData._height above it
 // (RacerModel.Init)
 const ORIGIN_LIFT = T.originLift;
@@ -171,8 +172,11 @@ export class Race {
     if (!this.player) this.player = this.karts[0];
   }
 
-  /** Lets this client drive a kart whose owner left (the AI takes over). */
-  takeOver(k) { if (!k.remote) return; k.remote = false; k.net = null; if (!k.isPlayer) k.ai = this.newAI(); }
+  /** Lets this client drive a kart whose owner left (the AI takes over), from where it is. */
+  takeOver(k) {
+    if (!k.remote) return; k.remote = false; k.net = null; if (!k.isPlayer) k.ai = this.newAI();
+    const pr = this.path.project(k.pos, k.wp, this._pr); k.respawnPoint.copy(this.path.p[pr.idx]).y += 1.2; k.respawnYaw = this.path.yaw[pr.idx];
+  }
 
   buildSolo(o) {
     const rs = o.racers, n = Math.min(this.grid.length, rs.length);
@@ -209,7 +213,6 @@ export class Race {
     for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 2.6), new THREE.MeshBasicMaterial({ color: 0xbfe9ff })); b.position.set(i ? 1.1 : -1.1, ORIGIN_LIFT + 0.9, 0.2); slashG.add(b); }
     grp.add(slashG);
     const frogM = this.items.model('frog', { size: 0.9 }); frogM.visible = false; frogM.position.set(0, ORIGIN_LIFT + 1.9, -0.1); grp.add(frogM);
-    if (k.human && !k.isPlayer) { const tag = makeTag(k.name); tag.position.set(0, ORIGIN_LIFT + 2.55, 0); grp.add(tag); }
     this.visuals.set(k, { grp, model, racer: vis || null, flame, flame2, shadow, shieldG, slashG, frogM, fumo: vis ? vis.fumo : null, mats: null, tint: '' });
   }
 
@@ -337,7 +340,11 @@ export class Race {
     if (d < -this.path.n / 2) d += this.path.n; else if (d > this.path.n / 2) d -= this.path.n;
     k.frac = (k.frac + d + this.path.n * 100) % this.path.n;
     if (k.remote) {
-      if (k.netFinished && !k.finished && (this.state === 'racing' || this.state === 'finishing')) { k.finished = true; k.finishTime = k.netFinishTime || this.raceTime; this.finishOrder.push(k); k.item = null; }
+      if (k.netFinished && !k.finished && (this.state === 'racing' || this.state === 'finishing')) {
+        k.finished = true; k.finishTime = k.netFinishTime || this.raceTime; this.finishOrder.push(k); k.item = null;
+        // online: once a player is through, the others have the end timer to finish
+        if (k.human && this.state === 'racing') { this.state = 'finishing'; this.endTimer = ONLINE_END; }
+      }
       return;
     }
     k.progress += d;
@@ -366,7 +373,10 @@ export class Race {
 
   kartFinished(k) {
     k.finished = true; k.finishTime = this.raceTime; this.finishOrder.push(k);
-    if (k.isPlayer) { this.events.push({ type: 'playerfinish', place: this.finishOrder.length }); this.state = 'finishing'; this.endTimer = this.online ? 40 : 14; }
+    if (k.isPlayer) {
+      this.events.push({ type: 'playerfinish', place: this.finishOrder.length });
+      if (this.state !== 'finishing') { this.state = 'finishing'; this.endTimer = this.online ? ONLINE_END : 14; }
+    }
     k.item = null;
   }
 

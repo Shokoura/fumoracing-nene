@@ -7,7 +7,8 @@
 //    Grand Prix, which plays the whole cup (CupSelectionBehaviour.Proceed: the circuit step only follows when
 //    the mode loaded the module with CircuitLoaded).
 // Only player 1 can play here: the other boxes show "Join" (or the blocked bar in Time Trials) like the
-// original does when no other controller is connected.
+// original does when no other controller is connected. Online (not in the original, js/netplay.js) the screen is the
+// lobby: the other boxes show the other players' racers, and a room's host goes on to the circuits to start the race.
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { UI, loadCanvas, ScrollView } from './ui.js';
 import { Page, tapPrompts, sfxName } from './nav.js';
@@ -19,7 +20,10 @@ import { SelBackdrop } from './selbg.js';
 const ref = (s) => (typeof s === 'string' && s[0] === '@' ? s.slice(1) : null);
 const spr = (s) => (typeof s === 'string' ? s.replace(/^spr:/, '') : null);
 const MODULES = { TimeTrials: ['char', 'cup'], QuickRace: ['char', 'cup'], GrandPrix: ['char', 'cup'], CustomRace: ['char', 'custom', 'cup'] };
-const PICK_CIRCUIT = { TimeTrials: true, QuickRace: true, CustomRace: true }; // modes whose cup module is loaded with CircuitLoaded
+const PICK_CIRCUIT = { TimeTrials: true, QuickRace: true, CustomRace: true, Online: true }; // modes whose cup module is loaded with CircuitLoaded
+// (dev/make_custom.py lists the texts of tx calls with a quoted text in custom.json: keep them literal)
+const tx = (s) => UI.text(s);
+const short = (s) => (s.length > 11 ? s.slice(0, 10) + '..' : s);   // a player name in a box's P label
 export const LAYERS = ['CharSelect', 'CustomSelect', 'TrackSelect']; // PlayLayeredMusic._musics, chosen by MusicLayerChanger._layer
 export const LOCKED = { Aya: 'aya', Frog: 'frog' }; // UnlockablesManager: characters that start locked (id)
 const DIRS = ['up', 'right', 'down', 'left']; // CharacterSlotUI._navigation order
@@ -92,9 +96,10 @@ export class Selection {
 
   /** opens the selection for a game mode (TimeTrials, QuickRace, GrandPrix, CustomRace) */
   open(mode) {
-    const gm = (D().GameModes[mode] || [])[0];
+    const gm = (D().GameModes[mode === 'Online' ? 'QuickRace' : mode] || [])[0];
     this.mode = mode; this.gm = gm ? gm[1] : { _maxPlayers: 8, _defaultLaps: 5 };
-    this.modules = MODULES[mode] || MODULES.QuickRace;
+    // online: the room's host picks the circuit (quick match: a random one), the others only their racer
+    this.modules = mode === 'Online' ? (this.app.net.isHost && !this.app.net.quick ? ['char', 'cup'] : ['char']) : MODULES[mode] || MODULES.QuickRace;
     this.cv.show(true); this.backdrop.prewarm();
     for (const n of [this.cs, this.cu, this.cups]) n.setActive(false);
     this.enter('char', true);
@@ -110,10 +115,16 @@ export class Selection {
     if (mod === 'char') this.openChar(fresh);
     else if (mod === 'custom') this.openCustom();
     else this.openCup();
+    this.report();
     app.input.consume();
   }
   next() { const i = this.modules.indexOf(this.mod); if (i < this.modules.length - 1) this.enter(this.modules[i + 1]); else this.finish(); }
-  prev() { const i = this.modules.indexOf(this.mod); if (i > 0) this.enter(this.modules[i - 1]); else this.app.toMenu(this.mode === 'TimeTrials' ? 'solo' : 'race'); }
+  prev() {
+    const i = this.modules.indexOf(this.mod);
+    if (i > 0) this.enter(this.modules[i - 1]);
+    else if (this.mode === 'Online') this.app.leaveOnline();   // leaves the room
+    else this.app.toMenu(this.mode === 'TimeTrials' ? 'solo' : 'race');
+  }
 
   // ================================================================== characters
   loadChar() {
@@ -137,6 +148,9 @@ export class Selection {
       profile: f(s._profilePanel), profileName: f(s._profileName),
     };
     this.preview = new Preview(app, f(s._imageRT), s._rotSpeed);
+    // the boxes' labels as the canvas has them (the online lobby writes the players' names there)
+    this.labels = this.boxes.map((b) => { const sc = b.script('PlayerBoxUI'), p = b.find(ref(sc._p)), j = b.find(ref(sc._toJoin)); return { p, pTr: p.d.tr, join: j, joinTr: j.d.tr, icons: j.kids }; });
+    this.rbox = [];
     for (const [arrow, d] of [[this.box.left, -1], [this.box.right, 1]]) {
       arrow.on('click', (e) => { e.stopPropagation(); if (this.mod === 'char' && (this.step === 'vehicle' || this.step === 'skin')) this.cycle(d); });
       arrow.el.style.cursor = 'pointer';
@@ -154,7 +168,9 @@ export class Selection {
       const s = b.script('PlayerBoxUI'), f = (r) => b.find(ref(r));
       f(s._joined).setActive(i === 0); f(s._toJoin).setActive(i > 0 && multi); f(s._blocked).setActive(i > 0 && !multi);
       f(s._p).setActive(i === 0 || multi); f(s._profilePanel).setActive(false);
+      const l = this.labels[i]; if (l.p.d.tr !== l.pTr) l.p.setTr(l.pTr); if (l.join.d.tr !== l.joinTr) { l.join.setTr(l.joinTr); for (const k of l.icons) k.setActive(true); }
     });
+    if (this.mode === 'Online') this.showLobby();
     const last = app.lastPick || {};
     if (fresh || this.ci == null) {
       const i = this.slots.findIndex((x) => x.char === last.char && x.node.active);
@@ -208,6 +224,7 @@ export class Selection {
     if (this.step === 'skin' || this.step === 'ready') b.kartName.setText(Pick.skinName(this.skin));
     else { b.kartName.setTr(st._displayName); b.kartDesc.setTr(st._displayDescription); }
     this.preview.show(c, this.skin, this.vehicle);
+    this.report();
   }
   submitChar() {
     const app = this.app; app.sfx(sfxName(this.slots[this.ci].sounds._confirm));
@@ -232,6 +249,11 @@ export class Selection {
       if (input.hit('ok')) { this.submitChar(); return; }
       if (input.hit('use')) { this.toggleProfile(true); app.sfx(sfxName(s._select)); return; }
       this.updateQuit(dt, input.down('cancel'));
+      return;
+    }
+    if (this.step === 'ready') {   // online: waiting in the lobby (a room's host goes on to the circuits)
+      if (input.hit('cancel')) { app.sfx(sfxName(s._cancel)); this.setStep('skin'); }
+      else if (input.hit('ok') && this.modules.includes('cup')) { app.sfx(sfxName(s._select)); this.next(); }
       return;
     }
     if (input.hit('left')) this.cycle(-1);
@@ -260,6 +282,66 @@ export class Selection {
       bar.setFill(Math.min(1, q.t / this.quitHold));
       if (q.t >= this.quitHold) { q.t = 0; q.on = false; panel.setActive(false); this.prev(); }
     } else if (q.on || q.t) { q.t = 0; q.on = false; panel.setActive(false); }
+  }
+
+  // ================================================================== online lobby (not in the original: js/netplay.js)
+  /** tells the lobby the racer this player is on, and whether it is final */
+  report() {
+    if (this.mode !== 'Online' || !this.mod || this.ci == null) return;
+    this.app.net.setLocal({ char: this.char, skin: this.skin, vehicle: this.vehicle }, this.step === 'ready' || this.mod === 'cup');
+  }
+  /** the free space for the online banner (js/netui.js), in CSS pixels: under the character grid, between the lower
+   *  player boxes and above the prompts; on the cups and circuits, under the cup */
+  barSpot() {
+    if (!this.cv || !this.cv.visible) return null;
+    if (this.mod === 'char') {
+      const cells = this.slots.filter((x) => x.node.active).map((x) => x.node.rect()).filter((q) => q.width);
+      if (!cells.length) return null;
+      const left = this.boxes[2].rect().right, right = this.boxes[3].rect().left, pr = this.cs.$('Prompts').rect();
+      // (a cell's frame reaches 12.5% of its size beyond it)
+      return { x: (left + right) / 2, left: left + 4, right: right - 4, top: Math.max(...cells.map((q) => q.bottom + q.height * 0.15)), bottom: pr.top - 2 };
+    }
+    if (this.mod === 'cup') {
+      const c = this.cupBtn.rect(), g = this.cups.$('CircuitGrid4x4').rect(), pr = this.cups.$('Prompts').rect();
+      const right = g.left - 6, x = Math.min(c.left + c.width / 2, right / 2 + 2);
+      return { x, left: 4, right, top: c.bottom + 6, bottom: pr.top - 2 };
+    }
+    return null;
+  }
+  /** a player box for another player */
+  remoteBox(i) {
+    if (this.rbox[i]) return this.rbox[i];
+    const b = this.boxes[i], s = b.script('PlayerBoxUI'), f = (r) => b.find(ref(r));
+    return (this.rbox[i] = {
+      joined: f(s._joined), charName: f(s._charName), prompt: b.$('Joined/prompt'), stats: f(s._statsPanel), values: s._values.map(f),
+      kartName: f(s._kartName), kartDesc: f(s._kartDesc), right: f(s._rightArrow), left: f(s._leftArrow), item: f(s._itemImage),
+      preview: new Preview(this.app, f(s._imageRT), s._rotSpeed),
+    });
+  }
+  /** boxes 2 to 4: the other players (their name, racer, vehicle, and whether they are ready) */
+  showLobby() {
+    if (this.mode !== 'Online' || !this.cv.visible) return;
+    const net = this.app.net, others = net.others();
+    this.boxes.forEach((b, i) => {
+      const l = this.labels[i], s = b.script('PlayerBoxUI'), f = (r) => b.find(ref(r));
+      l.p.d.tr = null; l.p.setText(short(i === 0 ? net.name : others[i - 1] ? others[i - 1].name : '')).setActive(i === 0 || !!others[i - 1]);
+      if (i === 0) return;
+      f(s._blocked).setActive(false); f(s._profilePanel).setActive(false);
+      const o = others[i - 1], rb = this.remoteBox(i);
+      if (!o) {
+        rb.joined.setActive(false); l.join.setActive(true); l.join.d.tr = null; l.join.setText(tx('Waiting...'));
+        for (const k of l.icons) k.setActive(false);
+        return;
+      }
+      l.join.setActive(false); rb.joined.setActive(true);
+      const pk = o.pick, cd = pk && D().Characters[pk.char], st = pk ? Pick.stats(pk.vehicle) : null;
+      rb.charName.setActive(!!cd); if (cd) rb.charName.setTr(cd._displayName);
+      rb.stats.setActive(!!st); rb.kartName.setActive(!!st); rb.kartDesc.setActive(false); rb.left.setActive(false); rb.right.setActive(false);
+      if (st) { (st._statsValues || ['', '', '']).forEach((v, j) => rb.values[j] && rb.values[j].setText(v)); rb.kartName.setTr(st._displayName); }
+      const it = pk && Pick.item(pk.char); rb.item.parent.setActive(!!it); if (it) rb.item.setSprite(it);
+      rb.prompt.setActive(!!o.ready); if (o.ready) rb.prompt.setTr('SELECTION_READY');
+      if (pk) rb.preview.show(pk.char, pk.skin, pk.vehicle);
+    });
   }
 
   // ================================================================== custom race (CustomizationBehaviour)
@@ -442,6 +524,7 @@ export class Selection {
 
   finish() {
     const app = this.app, pick = app.lastPick;
+    if (this.mode === 'Online') { if (this.modules.includes('cup') && this.circuit) app.net.hostStart(this.circuit); return; }
     const circuits = PICK_CIRCUIT[this.mode] ? [this.circuit] : Pick.circuits(this.cupKey);
     const c = this.mode === 'CustomRace' ? this.custom : null;
     app.startGame({
@@ -455,7 +538,7 @@ export class Selection {
   // ================================================================== frame
   update(dt) {
     if (!this.cv || !this.cv.visible || !this.mod) return;
-    if (this.mod === 'char') this.preview.render(dt);
+    if (this.mod === 'char') { this.preview.render(dt); for (const rb of this.rbox) if (rb && rb.joined.active) rb.preview.render(dt); }
     if (this.app.busy) return;
     if (this.mod === 'char') this.updateChar(dt);
     else if (this.mod === 'custom') this.updateCustom(dt);

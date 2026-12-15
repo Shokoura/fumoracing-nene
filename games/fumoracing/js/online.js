@@ -1,7 +1,13 @@
 // Online races over the nenecookie launcher's relay (ws(s)://<host>/coop-relay, signed-in players only).
 // Control messages are JSON text frames; game data is JSON in binary frames: le32(target) + payload
 // (0 = everyone else, n = peer n). The room host is peer 1: it owns the AI karts and runs the lobby.
+// Rooms: create_room (a code to share) / join_room (by code), and quick_match, which the relay has once
+// server-patches/coop-relay-quick-match.patch is applied (it joins the fullest open room of the game, else opens one).
+import { UI } from './ui.js';
+
 const enc = new TextEncoder(), dec = new TextDecoder();
+// (dev/make_custom.py lists the texts of tx calls with a quoted text in custom.json: keep them literal)
+const tx = (s) => UI.text(s);
 
 export const MAX_HUMANS = 4;
 
@@ -18,7 +24,7 @@ function token() {
 }
 
 export class Relay {
-  constructor() { this.ws = null; this.peer = 0; this.code = ''; this.isHost = false; this.h = { control: [], data: [], close: [] }; this.closed = false; }
+  constructor() { this.ws = null; this.peer = 0; this.code = ''; this.isHost = false; this.quick = false; this.h = { control: [], data: [], close: [] }; this.closed = false; }
   on(type, fn) { this.h[type].push(fn); return () => { this.h[type] = this.h[type].filter((f) => f !== fn); }; }
   emit(type, ...a) { for (const f of this.h[type].slice()) { try { f(...a); } catch (e) { console.error(e); } } }
 
@@ -28,7 +34,7 @@ export class Relay {
       try { ws = new WebSocket(relayURL()); } catch (e) { reject(e); return; }
       ws.binaryType = 'arraybuffer'; this.ws = ws;
       let open = false;
-      const fail = () => reject(new Error('Could not reach the online server. Online races need you to be signed in to nenecookie.'));
+      const fail = () => reject(new Error(tx('Could not reach the online server. Online races need you to be signed in to nenecookie.')));
       const timer = setTimeout(() => { if (!open) { try { ws.close(); } catch { /* ignore */ } fail(); } }, 9000);
       ws.onopen = () => { open = true; clearTimeout(timer); resolve(); };
       ws.onerror = () => { if (!open) { clearTimeout(timer); fail(); } };
@@ -62,10 +68,10 @@ export class Relay {
     return new Promise((resolve, reject) => {
       const off = this.on('control', (m) => {
         if (types.includes(m.type)) { done(); resolve(m); }
-        else if (m.type === 'error') { done(); reject(new Error(nice(m.message))); }
+        else if (m.type === 'error') { done(); const e = new Error(nice(m.message)); e.raw = String(m.message || ''); reject(e); }
       });
-      const offc = this.on('close', () => { done(); reject(new Error('Disconnected from the online server.')); });
-      const timer = setTimeout(() => { done(); reject(new Error('The online server did not answer.')); }, ms);
+      const offc = this.on('close', () => { done(); reject(new Error(tx('Disconnected from the online server.'))); });
+      const timer = setTimeout(() => { done(); reject(new Error(tx('The online server did not answer.'))); }, ms);
       const done = () => { off(); offc(); clearTimeout(timer); };
     });
   }
@@ -82,25 +88,49 @@ export class Relay {
     await this.connect();
     this.control({ type: 'join_room', room_code: code, player_name: name, token: token() });
     const m = await this.waitFor(['join_prepared']);
+    return this.admit(m, code);
+  }
+
+  /** Quick match: `game` tags the rooms that match (it also versions the protocol), `max` players a room. Fails with
+   *  e.oldRelay set where the relay has no quick_match yet (then rooms by code still work). */
+  async quickMatch(game, name, max = MAX_HUMANS) {
+    await this.connect();
+    this.control({ type: 'quick_match', game, player_name: name, token: token(), max });
+    let m;
+    try { m = await this.waitFor(['room_created', 'join_prepared']); } catch (e) {
+      if (/^Unknown message/.test(e.raw || '')) { const o = new Error(tx('Quick match needs an update of the online server. Create a room and share its code instead.')); o.oldRelay = true; throw o; }
+      throw e;
+    }
+    this.quick = true;
+    if (m.type === 'room_created') { this.peer = 1; this.code = String(m.room_code || ''); this.isHost = true; return this.code; }
+    return this.admit(m, '');
+  }
+
+  async admit(m, code) {
     this.peer = m.peer_id | 0; this.code = String(m.room_code || code); this.isHost = false;
     this.control({ type: 'client_ready' });
     await this.waitFor(['join_admitted']);
     return this.code;
   }
 
+  /** quick match rooms: whether the relay may put more players in (the host closes it while a race is on) */
+  setOpen(open) { if (this.quick && this.isHost) this.control({ type: 'room_open', open: !!open }); }
+
   close() {
+    if (this.closed) return;
     this.closed = true;
     try { this.control({ type: 'leave_room' }); this.ws?.close(); } catch { /* ignore */ }
     this.ws = null;
+    this.emit('close');   // (ends the waits)
   }
 }
 
 function nice(msg) {
   const m = String(msg || 'Error');
-  if (m === 'Room not found') return 'No room with that code.';
-  if (m === 'Room full') return 'That room is full (4 players).';
-  if (m === 'Server full') return 'The online server is full, try again later.';
-  if (m === 'Too many join attempts') return 'Too many tries, wait a moment.';
+  if (m === 'Room not found') return tx('No room with that code.');
+  if (m === 'Room full') return tx('That room is full.');
+  if (m === 'Server full') return tx('The online server is full. Try again later.');
+  if (m === 'Too many join attempts') return tx('Too many tries. Wait a moment.');
   return m;
 }
 

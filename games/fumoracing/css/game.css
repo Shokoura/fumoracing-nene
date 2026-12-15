@@ -61,3 +61,37 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; touch-
 .adm .acts button { padding: 7px 8px; border: 0; border-radius: 7px; background: #3a3350; color: #fff; font: inherit; cursor: pointer; }
 .adm .acts button:hover:not(:disabled) { background: #4d4470; }
 .adm .note { margin: 8px 0 0; color: #9a9a9a; font-size: 11.5px; }
+
+/* online (js/netui.js): not in the original game. The lobby banner, notices and the Online menu's dialogs */
+.netbar, .netnote { position: fixed; z-index: 55; left: 50%; transform: translateX(-50%); box-sizing: border-box; text-align: center;
+  color: #fff; font: max(13px, calc(21px * var(--k, 1)))/1.25 Alphakind, NeneFallback, "Liberation Sans", sans-serif; letter-spacing: .01em; -webkit-text-stroke: .2em #000; paint-order: stroke fill;
+  pointer-events: none; user-select: none; -webkit-user-select: none; }
+/* in the lobby, js/netui.js puts it in the space under the character grid (or under the cup); this is its place over a race */
+.netbar { bottom: calc(max(46px, 12.5%) + env(safe-area-inset-bottom)); width: max-content; max-width: min(40%, 560px); display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 4px 14px 5px; border-radius: 12px; background: rgba(12, 10, 22, .62); }
+.netbar .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: .6em; row-gap: 3px; }
+.netbar span { white-space: pre-line; }
+.netbar .copy { position: relative; pointer-events: auto; flex: none; padding: .12em .75em; border: 2px solid rgba(255, 255, 255, .7); border-radius: 999px; background: #6b4fd1; color: #fff; cursor: pointer;
+  font: .8em/1.2 NeneFallback, "Liberation Sans", Arial, sans-serif; -webkit-text-stroke: 0; touch-action: manipulation; }
+.netbar .copy::after { content: ''; position: absolute; inset: -8px -6px; }   /* (a bigger touch target) */
+.netbar .copy:hover { background: #7f63e6; }
+.netnote { top: calc(14% + env(safe-area-inset-top)); max-width: min(70%, 720px); padding: 8px 18px; border-radius: 12px; background: rgba(12, 10, 22, .72); }
+.netdim { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(0, 0, 0, .45); }
+.netdlg { width: min(420px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow-y: auto; box-sizing: border-box; padding: 18px 20px 16px; border-radius: 16px;
+  background: rgba(16, 14, 26, .95); border: 2px solid rgba(255, 255, 255, .22); box-shadow: 0 10px 40px rgba(0, 0, 0, .6); color: #eee; text-align: center;
+  font: 16px/1.4 NeneFallback, "Liberation Sans", Arial, sans-serif; user-select: none; -webkit-user-select: none; }
+.netdlg .t { margin: 0 0 10px; color: #fff; font: 30px/1.15 Alphakind, NeneFallback, sans-serif; -webkit-text-stroke: 4px #000; paint-order: stroke fill; letter-spacing: .01em; }
+.netdlg .m { margin: 6px 0; }
+.netdlg .err { color: #ffb4b4; }
+.netdlg input.code { display: block; width: 6.2em; margin: 12px auto 4px; padding: 6px 0 4px; box-sizing: border-box; border: 2px solid rgba(255, 255, 255, .35); border-radius: 10px;
+  background: rgba(255, 255, 255, .08); color: #fff; text-align: center; text-transform: uppercase; letter-spacing: .25em; text-indent: .25em; font: 36px/1.1 Alphakind, "Liberation Sans", sans-serif;
+  user-select: text; -webkit-user-select: text; outline: none; }
+.netdlg input.code:focus { border-color: #a98bff; }
+.netdlg .row { display: flex; justify-content: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.netdlg .row button { min-width: 110px; padding: 9px 16px; border: 0; border-radius: 10px; background: #3a3350; color: #fff; font: inherit; cursor: pointer; touch-action: manipulation; }
+.netdlg .row button.p { background: #6b4fd1; }
+.netdlg .row button:hover { filter: brightness(1.15); }
+.netdlg .row button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.netdlg .spin { width: 34px; height: 34px; margin: 6px auto 8px; border-radius: 50%; border: 4px solid rgba(255, 255, 255, .18); border-top-color: #a98bff; animation: netspin .9s linear infinite; }
+@keyframes netspin { to { transform: rotate(360deg); } }
+@media (max-height: 420px) { .netdlg { padding: 12px 16px 12px; } .netdlg .t { font-size: 24px; margin-bottom: 6px; } .netdlg input.code { font-size: 30px; margin-top: 8px; } .netdlg .row { margin-top: 10px; } }

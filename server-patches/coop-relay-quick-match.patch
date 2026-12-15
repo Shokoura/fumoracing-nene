@@ -1,0 +1,77 @@
+--- a/server/coop-relay.cjs
++++ b/server/coop-relay.cjs
+@@ -14,6 +14,14 @@
+ // (0 = everyone else, -n = everyone but n), forwarded as le32(sender) + payload.
+ // The host is peer 1, clients get 2, 3, ... (4 players per room).
+ //
++// Quick match (optional; servers without it answer "Unknown message: quick_match"):
++//   client -> server  quick_match {game, max, player_name, token, caps}: joins the open room of that game with
++//                     the most players that still has a place (answered like join_room: join_prepared, then
++//                     client_ready), or creates a new open one with this client as its host (room_created).
++//                     game is the game's tag (e.g. "fumoracing/1"), max the room size (2..4).
++//   client -> server  room_open {open}: the host of a quick match room stops (false) or resumes (true) quick
++//                     matching into it, e.g. while its players are racing.
++//
+ // Optional capability, asked for with "caps" in create_room / join_room and confirmed with
+ // "caps" in room_created / join_prepared (clients that ask for none see no change):
+ //   stats  relay_stats control frames once a second: {rtt, host_rtt} network round trips in
+@@ -413,6 +421,59 @@
+ 		return;
+ 	}
+ 
++	if (type === 'quick_match') {
++		if (peer.room) {
++			sendControl(peer, { type: 'error', message: 'Already in room' });
++			return;
++		}
++		const game = String(message.game || '');
++		if (!/^[A-Za-z0-9_./-]{1,40}$/.test(game)) {
++			sendControl(peer, { type: 'error', message: 'Invalid game' });
++			return;
++		}
++		const max = Math.max(2, Math.min(MAX_PLAYERS_PER_ROOM, 1 + MAX_CLIENTS_PER_ROOM, Math.floor(Number(message.max)) || MAX_PLAYERS_PER_ROOM));
++		let best = null;
++		for (const room of rooms.values()) {
++			const n = 1 + room.clients.size + room.pending.size;
++			if (room.quick !== game || !room.open || !room.host || n >= room.max) {
++				continue;
++			}
++			if (!best || n > best.n || (n === best.n && room.created < best.room.created)) {
++				best = { room, n };
++			}
++		}
++		if (best) {
++			const room = best.room;
++			Object.assign(peer, { room, role: 'client', id: allocPeerId(room), name, token, admitted: false, caps: parseCaps(message.caps) });
++			room.pending.add(peer);
++			const others = roomPeers(room).filter((p) => p.id !== peer.id).map((p) => ({ peer_id: p.id, name: p.name || '' }));
++			log(`[${room.code}] quick match: ${name} joins (${game})`);
++			sendControl(peer, Object.assign({ type: 'join_prepared', room_code: room.code, peer_id: peer.id, peers: others, quick: true }, capsField(peer)));
++			return;
++		}
++		if (rooms.size >= MAX_ROOMS) {
++			log(`[ROOM LIMIT] reject quick_match: rooms=${rooms.size}`);
++			sendControl(peer, { type: 'error', message: 'Server full' });
++			return;
++		}
++		const code = generateRoomCode();
++		const room = { code, host: peer, clients: new Set(), pending: new Set(), lastActive: Date.now(), stats: newRoomStats(), quick: game, open: true, max, created: Date.now() };
++		rooms.set(code, room);
++		Object.assign(peer, { room, role: 'host', id: 1, name, token, admitted: true, caps: parseCaps(message.caps) });
++		log(`[${code}] quick match room for ${game} created by ${name}; host peer_id=1`);
++		sendControl(peer, Object.assign({ type: 'room_created', room_code: code, peer_id: 1, quick: true }, capsField(peer)));
++		return;
++	}
++
++	if (type === 'room_open') {
++		if (!peer.room || peer.room.host !== peer) {
++			sendControl(peer, { type: 'error', message: 'room_open from a client' });
++			return;
++		}
++		peer.room.open = !!message.open && !!peer.room.quick;
++		return;
++	}
++
+ 	if (type === 'join_room') {
+ 		if (peer.room) {
+ 			sendControl(peer, { type: 'error', message: 'Already in room' });

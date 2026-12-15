@@ -5,6 +5,8 @@ import { Page, tapPrompts, sfxName } from './nav.js';
 import { mouseHover } from './input.js';
 
 const TRANSITION = 1.0; // MainToRaceTransition / MainOptionsTransition._duration
+// (dev/make_custom.py lists the texts of tx calls with a quoted text in custom.json: keep them literal)
+const tx = (s) => UI.text(s);
 
 // the display's refresh rate for the Resolution row: the median of the first frames' intervals, to the nearest
 // common rate
@@ -27,13 +29,19 @@ export class Menu {
     cv.show(false);
     const $ = (p) => cv.$(p);
     this.main = $('MainMenu'); this.race = $('RaceMenu'); this.options = $('OptionsMenu'); this.extras = $('ExtrasMenu');
+    // Online (greyed out in the original 0.2.1): its menu is a copy of the race menu's wheel and buttons with
+    // Quick Match, Create Room and Join Room (js/netplay.js)
+    this.online = this.race.clone(this.race.parent); this.online.setActive(false);
+    for (const [b, text] of [['GrandPrixButton', tx('Quick Match')], ['QuickRaceButton', tx('Create Room')], ['CustomButton', tx('Join Room')]]) {
+      const t = this.online.$(b).$('Text'); t.d.tr = null; t.setText(text);
+    }
     this.credits = $('Credits'); this.musicRoom = $('MusicRoom');
     this.panels = { VideoButton: $('VideoOptions'), AudioButton: $('AudioOptions'), LanguageButton: $('LanguageOptions') };
     tapPrompts(cv.root, app.input);
     // remember the layout the transitions animate from
     this.home = new Map();
     for (const n of [this.main.$('Logo'), this.main.$('LowerOptionsPivot'), this.main.$('WheelRoot'), this.main.$('LowerOptionsPIvot2'), this.main.$('WheelOptions'),
-      this.race.$('Wheel'), this.race.$('OptionsPivot'), this.options.$('Pivot'), this.extras.$('Pivot')]) this.home.set(n, n.r.slice());
+      this.race.$('Wheel'), this.race.$('OptionsPivot'), this.online.$('Wheel'), this.online.$('OptionsPivot'), this.options.$('Pivot'), this.extras.$('Pivot')]) this.home.set(n, n.r.slice());
 
     const mainButtons = ['RaceButton', 'SoloButton', 'OnlineButton', 'ExtrasButton', 'OptionsButton'];
     this.pMain = new Page(app, {
@@ -41,6 +49,7 @@ export class Menu {
       onSubmit: (n) => {
         if (n === 'RaceButton') this.toRace();
         else if (n === 'SoloButton') app.startSelection('TimeTrials');
+        else if (n === 'OnlineButton') this.toRace(this.online, this.pOnline);
         else if (n === 'ExtrasButton') this.toSub(this.extras, this.pExtras, 'CreditsButton');
         else if (n === 'OptionsButton') this.toSub(this.options, this.pOptions, 'VideoButton');
       },
@@ -51,6 +60,17 @@ export class Menu {
       onSubmit: (n) => app.startSelection({ GrandPrixButton: 'GrandPrix', QuickRaceButton: 'QuickRace', CustomButton: 'CustomRace' }[n]),
       onCancel: () => { app.sfx('sfx_menu_back'); this.fromRace(); },
     });
+    this.pOnline = new Page(app, {
+      scope: this.online, cv, buttons: ['GrandPrixButton', 'QuickRaceButton', 'CustomButton'], first: 'GrandPrixButton',
+      onSubmit: (n) => app.goOnline({ GrandPrixButton: 'quick', QuickRaceButton: 'create', CustomButton: 'join' }[n]),
+      onCancel: () => { app.sfx('sfx_menu_back'); this.fromRace(this.online, 'OnlineButton'); },
+    });
+    {
+      const ob = this.pMain.get('OnlineButton'), solo = this.pMain.get('SoloButton'), extras = this.pMain.get('ExtrasButton');
+      ob.interactable = true; ob.node.el.style.cursor = 'pointer';
+      ob.node.setColor([1, 1, 1, 1]); ob.node.$('Text').setTextColor([1, 1, 1, 1]);
+      solo.nav[1] = '@OnlineButton'; extras.nav[0] = '@OnlineButton';
+    }
     this.pOptions = new Page(app, {
       scope: this.options, cv, buttons: ['VideoButton', 'AudioButton', 'InputButton', 'AssistButton', 'LanguageButton'], first: 'VideoButton',
       selector: this.options.$('SelectorPivot'),
@@ -62,7 +82,6 @@ export class Menu {
       onSubmit: (n) => { if (n === 'CreditsButton') this.openCredits(); else this.openMusicRoom(); },
       onCancel: () => { app.sfx('sfx_menu_back'); this.fromSub(this.extras, this.pExtras, 'ExtrasButton'); },
     });
-    // the Online button is greyed out in this version and navigation skips it (as in the original 0.2.1)
     // discord link (WebLinkButton) with its hover animation and tooltip
     const dc = this.main.$('discordserverbutton'), tip = this.main.$('tooltip');
     dc.on('pointerenter', (e) => { if (!mouseHover(e)) return; dc.play('hover'); tip.setActive(true); });
@@ -77,9 +96,10 @@ export class Menu {
   /** opens the main menu (from boot, or back from the selection scene) */
   open(page = 'main') {
     const app = this.app; this.cv.show(true);
-    for (const n of [this.race, this.options, this.extras, this.credits, this.musicRoom, ...Object.values(this.panels)]) n.setActive(false);
+    for (const n of [this.race, this.online, this.options, this.extras, this.credits, this.musicRoom, ...Object.values(this.panels)]) n.setActive(false);
     for (const [n, r] of this.home) { n.r = r.slice(); n.place(); }
     if (page === 'race') { this.main.setActive(false); this.race.setActive(true); this.setPage(this.pRace, 'GrandPrixButton'); }
+    else if (page === 'online') { this.main.setActive(false); this.online.setActive(true); this.setPage(this.pOnline, 'GrandPrixButton'); }
     else { this.main.setActive(true); this.setPage(this.pMain, page === 'solo' ? 'SoloButton' : 'RaceButton'); }
     app.playMusic('Menu');
   }
@@ -99,8 +119,9 @@ export class Menu {
   }
   moved(n, dx, dy) { const r = this.home.get(n).slice(); r[4] += dx; r[5] += dy; return r; }
 
-  toRace() {
-    const m = this.main, r = this.race, H = this.home;
+  /** MainToRaceTransition (also to the online menu, a copy of the race menu) */
+  toRace(r = this.race, page = this.pRace) {
+    const m = this.main, H = this.home;
     this.setPage(null);
     const logo = m.$('Logo'), lower = m.$('LowerOptionsPivot'), wroot = m.$('WheelRoot'), wheel = r.$('Wheel'), opts = r.$('OptionsPivot');
     r.setActive(true); m.$('Prompts').setActive(false);
@@ -110,10 +131,10 @@ export class Menu {
       [wroot, H.get(wroot), this.moved(wroot, -2400, 0), 0, 0.5 * TRANSITION, Ease.inQuad],
       [wheel, this.moved(wheel, 900, 700), H.get(wheel), 0, 0.6 * TRANSITION, Ease.outQuad],
       [opts, this.moved(opts, 1300, 0), H.get(opts), 0.5 * TRANSITION, 0.5 * TRANSITION, Ease.outCubic],
-    ], () => { m.setActive(false); m.$('Prompts').setActive(true); this.setPage(this.pRace, 'GrandPrixButton'); });
+    ], () => { m.setActive(false); m.$('Prompts').setActive(true); this.setPage(page, 'GrandPrixButton'); });
   }
-  fromRace() {
-    const m = this.main, r = this.race, H = this.home;
+  fromRace(r = this.race, back = 'RaceButton') {
+    const m = this.main, H = this.home;
     this.setPage(null);
     const logo = m.$('Logo'), lower = m.$('LowerOptionsPivot'), wroot = m.$('WheelRoot'), wheel = r.$('Wheel'), opts = r.$('OptionsPivot');
     m.setActive(true); r.$('Prompts').setActive(false);
@@ -123,7 +144,7 @@ export class Menu {
       [logo, this.moved(logo, 0, 700), H.get(logo), 0.4 * TRANSITION, 0.6 * TRANSITION, Ease.outQuad],
       [lower, this.moved(lower, -1700, 0), H.get(lower), 0.4 * TRANSITION, 0.6 * TRANSITION, Ease.outQuad],
       [wroot, this.moved(wroot, -2400, 0), H.get(wroot), 0.4 * TRANSITION, 0.6 * TRANSITION, Ease.outQuad],
-    ], () => { r.setActive(false); r.$('Prompts').setActive(true); this.setPage(this.pMain, 'RaceButton'); });
+    ], () => { r.setActive(false); r.$('Prompts').setActive(true); this.setPage(this.pMain, back); });
   }
   /** MainOptionsTransition (to Options or Extras) */
   toSub(sub, page, first) {

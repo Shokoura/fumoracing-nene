@@ -57,6 +57,9 @@ const SPEED_FAST = 0.688;     // SpeedometerUI: the FAST group shows from 68.8 %
 const ITEM_GIVE_TIME = 2.0;   // PlayerItems._timeItemGive
 const ITEM_RATE = 0.05;       // PlayerItemsUI._randomRate
 
+// (dev/make_custom.py lists the texts of tx calls with a quoted text in custom.json: keep them literal)
+const tx = (s) => UI.text(s);
+
 export class Hud {
   constructor(app) { this.app = app; this.race = null; }
 
@@ -86,8 +89,8 @@ export class Hud {
     tapPrompts(this.g.root, app.input);
     this.pauseOpts.forEach((o, i) => {
       o.el.style.pointerEvents = 'auto'; o.el.style.cursor = 'pointer';
-      o.on('pointerenter', (e) => { if (this.paused && mouseHover(e)) this.pauseSel(i); });
-      o.on('click', (e) => { e.stopPropagation(); if (!this.paused) return; this.pauseSel(i, true); this.pauseAction = this.pauseSubmit(); });
+      o.on('pointerenter', (e) => { if (this.paused && mouseHover(e) && !this.off(i)) this.pauseSel(i); });
+      o.on('click', (e) => { e.stopPropagation(); if (!this.paused || this.off(i)) return; this.pauseSel(i, true); this.pauseAction = this.pauseSubmit(); });
     });
     // results: the "Next" prompt is tappable
     const pr = this.g.$('Results/Prompt'); pr.el.style.pointerEvents = 'auto'; pr.el.style.cursor = 'pointer';
@@ -308,12 +311,16 @@ export class Hud {
   }
 
   // ------------------------------------------------------------------ pause (PauseScreenUI / PauseOptionSelectable)
-  setPaused(on) {
-    this.paused = on; this.n.pause.setActive(on); this.pauseAction = null;
+  /** online (not in the original): the race goes on under the pause screen, and Restart is off */
+  setPaused(on, online = false) {
+    this.paused = on; this.n.pause.setActive(on); this.pauseAction = null; this.online = on && online;
+    this.pauseOpts[1].setAlpha(this.online ? 0.35 : 1);
     if (on) { this.pi = -1; this.pauseSel(0, true); }
   }
+  off(i) { return this.online && i === 1; }
   pauseSel(i, silent) {
-    i = (i + 3) % 3; if (i === this.pi) return;
+    i = (i + 3) % 3; if (this.off(i)) i = this.pi === 0 ? 2 : 0;
+    if (i === this.pi) return;
     this.pauseOpts.forEach((o, j) => o.setTextColor(j === i ? o.script('PauseOptionSelectable')._hovercolor : [1, 1, 1, 1]));
     this.pi = i; if (!silent) this.app.sfx(sfxName(this.pauseOpts[i].script('PauseOptionSelectable')._select), { group: 'ui' });
   }
@@ -356,7 +363,14 @@ export class Hud {
       p.$('banner').setColor(PLAYER_COLORS[i]);
       this.renderFumo(p.$('fumo'), r, env);
     });
-    R.$('Prompt').setActive(true);
+    R.$('Prompt').setActive(true); this.resultsWait(false);
+  }
+  /** online (not in the original): the room's host waits for the end of the race (it drives the AI karts) */
+  resultsWait(on) {
+    on = !!on; if (on === !!this.waiting) return; this.waiting = on;
+    const pr = this.n.results.$('Prompt');
+    for (const k of pr.kids) k.setActive(!on);
+    if (on) { pr.d.tr = null; pr.setText(tx('Waiting for the race to end...')); } else pr.setTr('RESULTS_PROMPT_CONTINUE');
   }
   /**
    * ResultPlayerUI.Init: a camera ("rt camera", culling only layer RenderT) renders the racer's model once into a copy

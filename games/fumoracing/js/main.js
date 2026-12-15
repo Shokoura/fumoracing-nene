@@ -18,6 +18,7 @@ import { Selection, Pick, LOCKED, LAYERS } from './select.js';
 import { Post } from './post.js';
 import { ParticleFX } from './particles.js';
 import { Admin, cheats } from './admin.js';
+import { Net, validCode } from './netplay.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -26,6 +27,10 @@ const rnd = (a) => a[(Math.random() * a.length) | 0];
 const pad = (n, w) => String(n).padStart(w, '0');
 const u2t = (p) => new THREE.Vector3(-p[0], p[1], p[2]);                       // Unity -> three.js (x mirrored)
 const uq = (q) => new THREE.Quaternion(q[0], -q[1], -q[2], q[3]).normalize();
+// (dev/make_custom.py lists the texts of tx calls with a quoted text in custom.json: keep them literal)
+const tx = (s) => UI.text(s);
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
+const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 // ------------------------------------------------------------------ original data the app needs
 const SR = 44100; // MusicData loop points are in samples
@@ -40,6 +45,7 @@ const CIRCUIT_MUSIC = { forest: 'Forest', mountains: 'Mountains', purplefield: '
 const TRACK_DIR = { forest: 'forest', mountains: 'mountains', purplefield: 'purplefield', wintermistylake: 'mistylake' };
 const SPLASH_LEN = 12.617;   // splash canvas animation "splashtext"
 const RESULTS_DELAY = 2.5;   // after the player crosses the line
+const QUICK_RESULTS = 20;    // online, quick match: the host's results go back to the lobby this long after the race's end
 const AYA_TIME = 190;        // Time Trials on Youkai Mountain at or under this unlocks Aya
 // the EETrigger hidden on Winter Misty Lake (three.js coordinates): touching it unlocks Frog
 const FROG_BOX = { c: [-502.6, -14.69, -951.1], h: [21.26, 10.35, 17.53], rot: THREE.MathUtils.degToRad(4.7) };
@@ -131,12 +137,21 @@ const app = {
   fmtTime: (t) => { const ms = Math.floor(Math.max(0, t || 0) * 1000 + 1e-6); return `${pad(Math.floor(ms / 60000), 2)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`; },
   quit() { if (window.Nene && Nene.inLauncher) Nene.quit(); else if (history.length > 1) history.back(); },
   toMenu, startSelection, startGame, menuFumos: randomMenuFumos,
+  // online (js/netplay.js; not in the original 0.2.1)
+  goOnline, leaveOnline, onlineStart, onlineLost,
+  onlineLobby: () => { if (state === 'select' && sel.mode === 'Online') sel.showLobby(); },
+  playerName: () => (isLocal && new URLSearchParams(location.search).get('name')) || (window.Nene && Nene.user && Nene.user.username) || '',
+  aiRacers,
+  get net() { return net; },
+  get selMode() { return state === 'select' ? sel.mode : null; },
   get state() { return state; },
+  get paused() { return paused; },                     // (for tests)
   get menuFx() { return menuFx; },
   get raceFx() { return raceFx; },
   get hud() { return hud; },                           // (for tests)
   get race() { return race; },                         // (for tests)
   get menu() { return menu; },                         // (for tests)
+  get sel() { return sel; },                           // (js/netplay.js places its banner on the selection screen)
   get admin() { return admin; },                       // (for tests)
 };
 window.__app = app;
@@ -173,7 +188,7 @@ addEventListener('pointerdown', unlockAudio, { passive: true });
 addEventListener('keydown', unlockAudio);
 
 // ------------------------------------------------------------------ modules
-const hud = new Hud(app), menu = new Menu(app), sel = new Selection(app);
+const hud = new Hud(app), menu = new Menu(app), sel = new Selection(app), net = new Net(app);
 // admin cheats (js/admin.js; not in the original): for the site's administrators, in solo races
 const admin = new Admin({
   race: () => (state === 'race' && race && !race.online ? race : null),
@@ -243,7 +258,7 @@ async function showLoading(on, char, skin) {
 }
 
 // ------------------------------------------------------------------ scenes / states
-let state = 'boot', race = null, raceCam = null, raceScene = null, game = null, paused = false, resultsT = 0, finished = false, frogDone = false, fpMusic = 0;
+let state = 'boot', race = null, raceCam = null, raceScene = null, game = null, paused = false, resultsT = 0, finished = false, frogDone = false, fpMusic = 0, resultsIdle = 0;
 
 function availableChars() { return Object.keys(UI.data.Characters).filter((c) => !LOCKED[c] || save.unlocks[LOCKED[c]]); }
 function randomVehicle(c, mode) {
@@ -292,7 +307,7 @@ async function startGame(o) {
 
 async function runCircuit() {
   const g = game, ck = g.circuits[g.idx], cd = UI.data.Circuits[ck], scene = cd._scene, dir = TRACK_DIR[scene];
-  const P = g.lineup[0];
+  const P = meEntry();
   hud.end(); hud.hideResults(); disposeRace(); setTouch(false); paused = false; finished = false; frogDone = false; resultsT = 0;
   state = 'loading'; audio.stopMusic(0.3); want = null;
   showLoading(true, P.char, P.skin);
@@ -313,9 +328,11 @@ async function runCircuit() {
   racePP = !!post && !lowPerf;
   if (racePP) post.setProfile({ bloom: RACE_BLOOM, grading: { hdr: true, ...(RACE_GRADING[scene] || {}) } });
   camera.far = info.far || 1500; camera.updateProjectionMatrix();
+  const racers = g.lineup.map((r, i) => ({ ...r, visual: visuals[i] }));
   race = new Race({
     track, items, scene: raceScene, laps: g.laps, countdown: g.mode === 'TimeTrials' ? 3 : 5, custom: g.custom || null, difficulty: 'normal',
-    racers: g.lineup.map((r, i) => ({ ...r, visual: visuals[i] })), cheats: admin.on ? cheats : null,
+    // online: the host's grid, waiting for the host's go
+    ...(g.online ? { roster: racers, me: net.me, isHost: net.isHost, hooks: net.hooks(), wait: true } : { racers, cheats: admin.on ? cheats : null }),
   });
   window.__race = race;
   hud.begin(race, { mode: g.mode, circuit: ck, scene, laps: g.laps, camera });
@@ -324,7 +341,10 @@ async function runCircuit() {
   state = 'race';
   playMusic(CIRCUIT_MUSIC[scene]);
   audio.startEngine(engineKind(P.vehicle));
+  if (g.online) { if (net.on) net.loaded(race); else race.begin(); }   // (offline when the room closed while it loaded)
 }
+/** this player's racer in the game's lineup */
+function meEntry() { return game.lineup.find((r) => r.isPlayer) || game.lineup[0]; }
 
 function disposeRace() {
   if (raceCam) { raceCam.dispose(); raceCam = null; }
@@ -336,36 +356,39 @@ function disposeRace() {
 
 // ------------------------------------------------------------------ race frame
 function setPaused(on) {
-  paused = on; hud.setPaused(on);
-  if (on) audio.stopEngine(); else audio.startEngine(engineKind(game.lineup[0].vehicle));
+  paused = on; hud.setPaused(on, !!(game && game.online));
+  if (on) audio.stopEngine(); else audio.startEngine(engineKind(meEntry().vehicle));
   setTouch(!on);
   input.consume();
 }
+const IDLE = { steer: 0, accel: 0, brake: 0, drift: false, item: false, behind: false, view: false };
 const probeSH = new Float32Array(27), probeAt = new THREE.Vector3();
 function renderRace() {
+  if (!drawing) return;
   updateSunShadow(raceScene, camera);
   // the karts' light probe lighting, interpolated where the player's kart is (around the middle of its bounds)
   if (raceProbes && race && race.player) setProbe(raceScene, raceProbes.sample(probeAt.copy(race.player.pos).setY(race.player.pos.y + 0.6), probeSH));
   if (racePP && post) post.render(raceScene, camera); else renderer.render(raceScene, camera);
 }
 function updateRace(dt) {
+  const online = !!game.online;
   if (paused) {
     const a = hud.updatePause(input);
-    if (a === 'resume') setPaused(false);
+    if (a === 'resume' || (a === 'restart' && online)) setPaused(false);
     else if (a === 'restart') { paused = false; hud.setPaused(false); runCircuit(); return; }
-    else if (a === 'quit') { paused = false; hud.setPaused(false); toMenu('main'); return; }
-    renderRace(); return;
+    else if (a === 'quit') { paused = false; hud.setPaused(false); if (online) net.leave(); toMenu(online ? 'online' : 'main'); return; }
+    if (!online) { renderRace(); return; }   // (online the race goes on under the pause screen)
   }
-  const inp = input.drive();
+  const inp = paused ? IDLE : input.drive();
   if (inp.pause && race.state !== 'done') { setPaused(true); renderRace(); return; }
   const P = race.player;
-  if (inp.item && race.state !== 'countdown' && !P.finished) race.useItem(P, inp.behind || input.down('down'));
+  if (inp.item && race.state !== 'countdown' && race.state !== 'waiting' && !P.finished) race.useItem(P, inp.behind || input.down('down'));
   race.update(dt, inp);
   raceEvents();
   raceCam.update(dt, { behind: inp.behind, view: inp.view });
-  if (raceFx) raceFx.update(dt, camera);
+  if (raceFx && drawing) raceFx.update(dt, camera);
   hud.update(dt);
-  audio.updateEngine(clamp(Math.abs(P.speed) / (P.vmax || 40), 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
+  if (!paused) audio.updateEngine(clamp(Math.abs(P.speed) / (P.vmax || 40), 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
   const scene = UI.data.Circuits[game.circuits[game.idx]]._scene;
   // FullPower: its own music while the star lasts
   if (fpMusic && P.star <= 0) { fpMusic = 0; playMusic(CIRCUIT_MUSIC[scene], { restart: true, toast: false }); }
@@ -374,8 +397,8 @@ function updateRace(dt) {
     const b = FROG_BOX, dx = P.pos.x - b.c[0], dz = P.pos.z - b.c[2], c = Math.cos(b.rot), s = Math.sin(b.rot);
     if (Math.abs(dx * c - dz * s) <= b.h[0] && Math.abs(P.pos.y - b.c[1]) <= b.h[1] && Math.abs(dx * s + dz * c) <= b.h[2]) { frogDone = true; unlock('frog'); }
   }
-  if (finished) { resultsT -= dt; if (resultsT <= 0) { showRaceResults(); return; } }
-  tune(dt);
+  if (finished && !paused) { resultsT -= dt; if (resultsT <= 0) { showRaceResults(); return; } }
+  if (drawing) tune(dt);
   renderRace();
 }
 
@@ -398,6 +421,8 @@ function raceEvents() {
       case 'boost': if (e.kart === P) audio.sfx('sfx_boost', { vol: 0.8 }); break;
       case 'splash': case 'fall': if (e.kart === P) audio.sfx('sfx_freeze', { vol: 0.7 }); break;
       case 'playerfinish': finished = true; resultsT = RESULTS_DELAY; raceCam.end(); break;
+      // online: the time after the first player's finish ran out before this player's
+      case 'done': if (game.online && !finished) { finished = true; resultsT = 1.5; raceCam.end(); } break;
       default: break;
     }
   }
@@ -410,7 +435,7 @@ function estimateTime(k) {
   return t + Math.max(0, total - done) / (done / t) + 0.5;
 }
 function showRaceResults() {
-  const g = game, P = race.player; state = 'results'; finished = false; setTouch(false); audio.stopEngine();
+  const g = game, P = race.player; state = 'results'; finished = false; resultsIdle = 0; setTouch(false); audio.stopEngine();
   race.updateRanks();
   const order = race.karts.map((k) => ({ k, t: estimateTime(k) }))
     .sort((a, b) => (a.k.finished && b.k.finished ? a.t - b.t : a.k.finished ? -1 : b.k.finished ? 1 : a.t - b.t));
@@ -418,7 +443,7 @@ function showRaceResults() {
   const rows = order.map(({ k, t }, i) => {
     const r = g.lineup[k.entry ?? race.karts.indexOf(k)], pts = raceScore(i, n);
     if (g.mode === 'GrandPrix') r.points += pts; else r.points = pts;
-    return { char: r.char, skin: r.skin, vehicle: r.vehicle, name: r.name, rank0: i, time: t, score: r.points, diff: pts, colors: r.colors, isPlayer: k === P, human: k === P };
+    return { char: r.char, skin: r.skin, vehicle: r.vehicle, name: r.name, rank0: i, time: t, score: r.points, diff: pts, colors: r.colors, isPlayer: k === P, human: k === P || !!k.human };
   });
   // Time Trials: TimeTrials.FinishGame keeps the best total per circuit (tt.save); not after an admin cheat
   if (g.mode === 'TimeTrials' && !race.cheated) {
@@ -433,9 +458,19 @@ function showRaceResults() {
 }
 function updateResults(dt) {
   if (race) { race.update(dt, { steer: 0, accel: 0, brake: 0, drift: false }); raceCam.update(dt); renderRace(); }
-  if (hud.updateResults(dt, input) !== 'next') return;
+  const g = game, wait = !!(g.online && net.on && net.isHost && race && !race.over);   // the host drives the AI karts until the race is over
+  hud.resultsWait(wait);
+  let act = hud.updateResults(dt, input);
+  // quick match: a host who stays on the results would hold up the room's next race, so the host goes back on its own
+  if (g.online && net.on && net.isHost && net.quick && !wait && (resultsIdle += dt) > QUICK_RESULTS) act = 'next';
+  if (act !== 'next') return;
+  if (g.online) {
+    if (wait) return;
+    hud.hideResults();
+    if (net.on) { net.toLobby(); startSelection('Online'); } else toMenu('online');
+    return;
+  }
   hud.hideResults();
-  const g = game;
   if (g.mode === 'GrandPrix' && g.idx < g.circuits.length - 1) { g.idx++; runCircuit(); return; }
   if (g.mode === 'GrandPrix') { showCeremony(); return; }
   startSelection(g.mode);
@@ -476,6 +511,77 @@ function updateCeremony(dt) {
   if (input.hit('ok') || input.hit('cancel')) { app.sfx('sfx_menu_select'); ceremonyCv.show(false); cer = null; toMenu('race'); }
 }
 
+// ------------------------------------------------------------------ online (js/netplay.js; not in the original 0.2.1)
+/** CPU racers for an online grid: random characters (not the players'), vehicles and skins, as in a Quick Race */
+function aiRacers(n, exclude = []) {
+  const all = availableChars(), pool = all.filter((c) => !exclude.includes(c)), out = []; let bag = [];
+  for (let i = 0; i < n; i++) {
+    if (!bag.length) bag = (pool.length ? pool : all).slice().sort(() => Math.random() - 0.5);
+    const c = bag.pop();
+    out.push({ char: c, skin: rnd(Pick.skins(c)), vehicle: randomVehicle(c, 'QuickRace'), name: displayName(c) });
+  }
+  return out;
+}
+/** the Online menu's buttons: kind 'quick' | 'create' | 'join' (code: the room code typed in) */
+async function goOnline(kind, code = '') {
+  const ui = net.ui, title = { quick: tx('Quick Match'), create: tx('Create Room'), join: tx('Join Room') }[kind];
+  app.busy = true;
+  const close = () => { ui.close(); app.busy = false; input.consume(); };
+  if (kind === 'join' && !code) { askCode('', ''); return; }
+  let cancelled = false;
+  ui.dialog({
+    title, busy: true,
+    text: kind === 'quick' ? tx('Looking for a race...') : kind === 'create' ? tx('Opening a room...') : fill(tx('Joining room {code}...'), { code }),
+    buttons: [{ label: tx('Cancel'), cancel: true, act: () => { cancelled = true; net.cancel(); close(); } }],
+  });
+  try { await net.connect(kind, code); } catch (e) {
+    if (cancelled || e.cancelled) return;
+    const buttons = [{ label: tx('OK'), primary: true, cancel: true, act: () => (kind === 'join' ? askCode(code, '') : close()) }];
+    if (e.oldRelay) buttons.unshift({ label: tx('Create Room'), act: () => goOnline('create') });
+    ui.dialog({ title, error: e.message, buttons });
+    return;
+  }
+  if (cancelled) { net.leave(); return; }
+  close(); startSelection('Online');
+}
+function askCode(value, error) {
+  const ui = net.ui; app.busy = true;
+  ui.dialog({
+    title: tx('Join Room'), text: tx('Type the code of the room.'), error, input: { value, placeholder: 'ABCD', label: tx('Room code') },
+    buttons: [
+      { label: tx('Back'), cancel: true, act: () => { ui.close(); app.busy = false; input.consume(); } },
+      { label: tx('Join'), primary: true, act: (d) => { const c = d.input.value.toUpperCase(); if (validCode(c)) goOnline('join', c); else askCode(c, tx('A room code has 4 letters and numbers.')); } },
+    ],
+  });
+}
+function leaveOnline() { net.leave(); toMenu('online'); }
+/** the host started a race (msg: { r, circuit, laps, roster: [{char, skin, vehicle, name, peer, slot}] }) */
+function onlineStart(m) {
+  net.ui.close(); app.busy = false;
+  sel.close(); menu.close(); hud.end(); hud.hideResults(); if (ceremonyCv) ceremonyCv.show(false); if (splash) splash.show(false); cer = null;
+  if (paused) { paused = false; hud.setPaused(false); }
+  const lineup = m.roster.map((r) => ({
+    char: r.char, skin: r.skin || null, vehicle: r.vehicle, peer: r.peer, slot: r.slot, isPlayer: r.peer === net.me, human: r.peer > 0,
+    name: r.peer ? r.name : displayName(r.char), colors: colorsOf(r.char, r.skin), stats: Pick.stats(r.vehicle), points: 0,
+  }));
+  game = { mode: 'Online', online: true, circuits: [m.circuit], idx: 0, laps: m.laps, lineup };
+  runCircuit();
+}
+/** the room is gone: a race goes on offline (the AI takes over the other karts), else back to the Online menu */
+function onlineLost(text) {
+  if ((state === 'race' || state === 'results') && race && race.online) {
+    for (const k of race.karts) race.takeOver(k);
+    race.begin();
+    net.ui.notice(`${text} ${tx('The race goes on offline.')}`, 6);
+    return;
+  }
+  if (state === 'select' || state === 'loading' || state === 'menu') {
+    if (state !== 'menu') toMenu('online');
+    app.busy = true;
+    net.ui.dialog({ title: tx('Online'), error: text, buttons: [{ label: tx('OK'), primary: true, cancel: true, act: () => { net.ui.close(); app.busy = false; input.consume(); } }] });
+  }
+}
+
 // ------------------------------------------------------------------ touch controls (the only addition to the original's controls)
 function setTouch(on) { $('#touch').hidden = !(on && isTouch); }
 for (const b of document.querySelectorAll('#touch [data-h]')) {
@@ -489,7 +595,7 @@ for (const b of document.querySelectorAll('#touch [data-p]')) {
 }
 
 // ------------------------------------------------------------------ main loop
-let last = performance.now(), fAcc = 0, fN = 0, splashT = 0;
+let last = performance.now(), fAcc = 0, fN = 0, splashT = 0, drawing = true;
 function tune(dt) {
   fAcc += dt; fN++;
   if (fAcc < 2) return;
@@ -498,30 +604,46 @@ function tune(dt) {
   if (fps < 40 && pixelRatio > 0.65) { pixelRatio = Math.max(0.65, pixelRatio - 0.15); resize(); }
   else if (fps > 58 && pixelRatio < prMax) { pixelRatio = Math.min(prMax, pixelRatio + 0.1); resize(); }
 }
-function frame(now) {
-  requestAnimationFrame(frame);
+function frame(now) { requestAnimationFrame(frame); step(now, true); }
+/** one frame of the game; draw false: a tick of a hidden tab, which updates the game without drawing it */
+function step(now, draw) {
+  drawing = draw;
   // like Unity's maximum delta time: the game keeps real time down to 10 frames a second (physics sub-steps)
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = Math.max(last, now);
   input.update(dt);
   updateTweens(dt);
+  net.update(dt);
   if (!paused) windTime.value += dt;   // Unity's _Time stops with the game
   switch (state) {
     case 'splash':
-      splashT += dt; renderer.clear();
+      splashT += dt; if (draw) renderer.clear();
       if (splashT >= SPLASH_LEN) { splash.show(false); toMenu('main'); }
       break;
     case 'menu':
+      if (!draw) break;
       menu.update(dt); if (menuFx) menuFx.update(dt, menuCam);
       if (post) { if (post.profile !== MENU_PP) post.setProfile(MENU_PP); post.render(menuScene, menuCam); } else renderer.render(menuScene, menuCam);
       break;
-    case 'select': renderer.clear(); sel.update(dt); sel.backdrop.render(renderer, post, dt); break;
-    case 'loading': loadT += dt; loadPivot.position.y = Math.sin(loadT * LOADING.rate) * LOADING.amp; renderer.render(loadScene, loadCam); break;
+    case 'select': if (draw) { renderer.clear(); sel.update(dt); sel.backdrop.render(renderer, post, dt); } break;
+    case 'loading': loadT += dt; loadPivot.position.y = Math.sin(loadT * LOADING.rate) * LOADING.amp; if (draw) renderer.render(loadScene, loadCam); break;
     case 'race': updateRace(dt); break;
     case 'results': updateResults(dt); break;
     case 'ceremony': updateCeremony(dt); break;
-    default: renderer.clear();
+    default: if (draw) renderer.clear();
   }
-  updateSdfTexts();   // the UI texts this frame changed
+  if (draw) updateSdfTexts();   // the UI texts this frame changed
+}
+// A hidden tab gets no animation frames. Online that would stop this player's part of the race (the host's: the AI
+// karts and the room), so a worker's timer, which browsers do not slow down in hidden tabs, ticks the game instead.
+let ticker = null;
+function hiddenTicks(on) {
+  if (on && !ticker) {
+    try {
+      const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33);'], { type: 'text/javascript' }));
+      ticker = new Worker(url); URL.revokeObjectURL(url);
+      ticker.onmessage = () => { if (document.hidden && net.on) step(performance.now(), false); };
+    } catch { ticker = null; }
+  } else if (!on && ticker) { ticker.terminate(); ticker = null; }
 }
 
 // ------------------------------------------------------------------ boot
@@ -584,5 +706,8 @@ if (window.Nene) {
   Nene.onLoad((s) => { mergeSave(s); persist(); for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v); if (save.lang) UI.setLang(save.lang); });
   Nene.onVisibility((v) => { if (!v && state === 'race' && !paused && race) setPaused(true); audio.suspend(!v); });
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused && race) setPaused(true); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'race' && !paused && race) setPaused(true);
+  hiddenTicks(document.hidden);
+});
 boot();

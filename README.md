@@ -30,14 +30,15 @@ Screens were checked side by side against screenshots of the original exe.
   Time Trials on Youkai Mountain in 3:10 or less, and a hidden spot on Winter Misty Lake.
 * 4 circuits (Forest of Magic, Youkai Mountain, Purplefield, Winter Misty Lake) and the Moriya Cup.
 * Quick Race, Grand Prix, Custom Race and Time Trials (records are saved). The selection screens show the
-  P2-P4 "Join" boxes as in the original, but only one player can play.
+  P2-P4 "Join" boxes as in the original, but only one player can play on one screen (online, they show the
+  other players).
 * Options (Video, Audio volumes, Language: English / Español) and Extras (Credits, Music Room).
 * The race camera is the original's (PlayerCamera): it follows the kart's heading and the slope, pulls back with
   speed, swings out in drifts, moves in when a wall is behind the kart, and orbits to the front at the finish.
   V switches to the first-person view and Left Ctrl looks behind. Its field of view is the Video option's.
 * The results screen renders the player's fumo as the original's ResultPlayerUI does: the same camera, point light
   and model pose, lit by the circuit's ambient and (except in Forest of Magic, whose sun leaves that layer out) its sun.
-* Online is greyed out in the menu, as in 0.2.1.
+* Online races with quick match, which 0.2.1 does not have (its Online button is greyed out). See "Online".
 
 ## Install
 
@@ -78,6 +79,40 @@ The panel opens from the wrench button at the left edge of the screen, or with t
 
 The cheats work in solo races and are off online. A race in which one was on saves no Time Trials record and
 unlocks nothing. On a local test server, `?admin` in the address turns the panel on.
+
+## Online
+
+Not in 0.2.1, whose Online button is greyed out: races of up to 4 players over the internet, with AI karts in the
+other places of the 8-kart grid. It goes through nenecookie's relay (`/coop-relay`, `server/coop-relay.cjs`), so
+it needs players signed in to the site. The Online button opens three choices:
+
+* **Quick Match** puts you in an open race of this game, or opens one and waits for other players. Everyone picks
+  a racer (character, vehicle, skin); the race starts 3 s after everyone is ready, or at the latest 45 s after a
+  second player came in, on a circuit picked at random. Who comes in during a race waits in the lobby for the
+  next one.
+* **Create Room** opens a room and shows its 4-character code in a banner (with a "Copy code" button). Friends type
+  the code in **Join Room**. The host picks a racer, then the cup and the circuit, which starts the race.
+* In the race every player drives their own kart; the host's game drives the AI karts. Pausing does not stop the
+  race (Restart is off); Quit leaves the room. When the first player finishes, the others have 40 s left. Next on
+  the results goes back to the lobby. The host's results wait for the end of the race; in a quick match they go
+  back to the lobby on their own 20 s after it, so that an idle host does not hold up the next race.
+* A player who leaves, or whose connection drops, is replaced by an AI driver. When the host leaves, the room
+  closes: in a race, the others' races go on offline against the AI; in the lobby, they go back to the menu.
+* In a tab in the background the game keeps its part of the race going (from a worker's timer: browsers give
+  hidden tabs no animation frames). Phones, though, suspend pages in the background: a host who switches apps
+  stops the AI karts for everyone, and the relay drops a player it has not heard from for 10 s.
+* The player's name is their nenecookie username. The admin cheats are off online.
+
+**Quick match needs an update of the relay.** nenecookie's relay as it is has rooms by code only; Quick Match
+then says so and offers Create Room. The update is `server-patches/coop-relay-quick-match.patch`: two messages,
+`quick_match` (join the fullest open room of the same game, else open one) and `room_open` (the host takes the
+room out of quick match during a race). From the root of a nothing-repo checkout:
+
+```
+git apply <path to fumoracing-nene>/server-patches/coop-relay-quick-match.patch
+```
+
+then restart the server. Rooms by code need nothing more.
 
 ## Controls
 
@@ -145,6 +180,8 @@ Known approximations and gaps:
   the original's show (the mode and resolution are the screen's), but they change nothing in a browser.
 * In a window taller than it is wide (a desktop browser; phones ask to be turned sideways) the race camera widens
   its vertical field of view, up to 90°, so the track stays in view.
+* Online play, the Online menu's three buttons, the lobby (the other players in the selection screen's P2-P4
+  boxes), its banner and its dialogs are additions; the original has no online mode to compare with.
 * Looking behind and changing the camera have no touch buttons.
 * The loading scene's fumo only bobs (its exact animation is approximated).
 * The off-screen racer indicators are placed approximately.
@@ -184,15 +221,18 @@ games/fumoracing/      the game (copy this into nenecookie)
              fumos.js   character, skin and vehicle models    post.js   menu post-processing
              particles.js   Shuriken particle systems (menu diorama and circuits)
              audio.js   music, sound effects and mixer groups
-             online.js  relay networking (not reachable from the menus, as Online is off in 0.2.1)
+             online.js  client of nenecookie's relay (rooms, quick match, messages)
+             netplay.js online play: lobby, quick match, race start, kart and item sync (not in the original)
+             netui.js   the online banner, notices and dialogs
              admin.js   the admin cheat panel (not in the original)
              models.js  old model pack, used only by the dev viewers
   assets/    ui/ (canvases, sprites, phrases, data)  fumos/  tracks/<id>/  fx/ (particle textures)  items/
              audio/  fonts/  sky/
              vendor/three.module.min.js
 tools/       Python exporters that produce assets/ from the original game (UnityPy)
-dev/         static dev server, model and track viewers, Playwright smoke test,
-             make_custom.py (rebuilds custom.json from the game data, keeping its edits)
+dev/         static dev server (with nenecookie's relay for online tests), model and track viewers,
+             Playwright tests, make_custom.py (rebuilds custom.json from the game data, keeping its edits)
+server-patches/  coop-relay-quick-match.patch: quick match for nenecookie's relay (see "Online")
 ```
 
 ### Local run
@@ -203,6 +243,12 @@ open http://localhost:8099/games/fumoracing/
 node dev/tests/flow.cjs quick out/    # menu -> Quick Race -> drive -> pause (also: custom, tt)
 node dev/tests/admin.cjs out/         # the admin cheats
 ```
+
+For online races between local tabs, `node dev/serve.mjs 8099 --relay <nothing-repo>/server/coop-relay.cjs`
+runs nenecookie's relay too (without sign-in), patched or not; `?name=Alice` in the address sets the player's
+name there. `node dev/tests/online.cjs <nothing-repo checkout> out/` tests quick match, rooms by code, a host in a
+hidden tab, the host leaving and the relay without the patch (it patches a copy of the relay and starts its own
+servers on ports 8096 and 8097).
 
 ### Regenerating the assets (optional)
 

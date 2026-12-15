@@ -24,6 +24,7 @@ const NAV = ['up', 'down', 'left', 'right'];
 let lastMove = -1e9;
 addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) lastMove = performance.now(); }, { capture: true, passive: true });
 export const mouseHover = (e) => e.pointerType === 'mouse' && performance.now() - lastMove < 250;
+const typing = (e) => { const t = e.target; return !!t && (t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
 
 export class Input {
   constructor() {
@@ -35,6 +36,7 @@ export class Input {
     this.isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
     this.stick = 0; // touch steering (-1..1)
     addEventListener('keydown', (e) => {
+      if (typing(e)) return;   // (the room code field of the online menu)
       if (GAME_KEYS.has(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code); this.tapped.add(e.code);
