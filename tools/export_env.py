@@ -33,7 +33,9 @@ for t, cab in CABS.items():
         M = sc.go_world(d['m_GameObject']['m_PathID']); f = M[:3, :3] @ [0, 0, 1]
         if best is None or d['m_Intensity'] > best['intensity']:
             # unity light travels along +z; three.js is x-mirrored; store the direction TOWARDS the light in three space
-            best = {'dir': [round(float(f[0]), 4), round(float(-f[1]), 4), round(float(-f[2]), 4)], 'color': rgb(d['m_Color']), 'intensity': round(d['m_Intensity'], 3)}
+            # mask: the layers it lights (the results screen's fumo is on layer 11, RenderT)
+            best = {'dir': [round(float(f[0]), 4), round(float(-f[1]), 4), round(float(-f[2]), 4)], 'color': rgb(d['m_Color']), 'intensity': round(d['m_Intensity'], 3),
+                    'mask': d['m_CullingMask']['m_Bits'] & 0xffffffff}
     e['sun'] = best
     out[t] = e
 print(json.dumps(out, indent=1))

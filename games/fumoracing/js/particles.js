@@ -6,7 +6,7 @@
 // Cutout; the Multiply or Color colour modes) or Particles/Standard Surface (Unity's Standard lighting from the
 // scene's sun and ambient for the camera-facing billboard, and its emission; its normal map is left out).
 import * as THREE from '../assets/vendor/three.module.min.js';
-import { DEFERRED_FOG, lightColor } from './env.js';
+import { DEFERRED_FOG, lightColor, ambientScale } from './env.js';
 
 // Unity's GammaToLinearSpaceExact (the renderer's "Apply Active Color Space" on the particle colours)
 const g2l = (v) => (v <= 0.04045 ? v / 12.92 : v < 1 ? Math.pow((v + 0.055) / 1.055, 2.4) : Math.pow(v, 2.2));
@@ -154,7 +154,7 @@ const srgbLin = (c) => new THREE.Vector3(g2l(c[0]), g2l(c[1]), g2l(c[2]));
 /** the scene's ambient as a function of the normal's height: a trilight gradient (sky above, equator, ground
  *  below) integrated over the hemisphere around the normal, as Unity's ambient probe smooths it; or a flat colour */
 function ambientTable(a) {
-  const sky = srgbLin(a.sky).multiplyScalar(a.intensity), eq = srgbLin(a.equator || a.sky).multiplyScalar(a.intensity), gr = srgbLin(a.ground || a.sky).multiplyScalar(a.intensity);
+  const k = ambientScale(a), sky = srgbLin(a.sky).multiplyScalar(k), eq = srgbLin(a.equator || a.sky).multiplyScalar(k), gr = srgbLin(a.ground || a.sky).multiplyScalar(k);
   if (a.mode === 3) return Array.from({ length: 17 }, () => sky.clone());
   const grad = (y) => (y >= 0 ? eq.clone().lerp(sky, y) : eq.clone().lerp(gr, -y));
   const N = 48, out = [];

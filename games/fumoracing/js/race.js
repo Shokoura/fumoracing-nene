@@ -180,6 +180,7 @@ export class Race {
     const order = [...others, player];
     order.forEach((r, slot) => {
       const k = this.makeKart(r === player ? 'player' : `ai${slot}`, r);
+      k.entry = rs.indexOf(r);   // its racer in o.racers: the grid order differs (the player starts last)
       const g = this.grid[slot];
       k.place(g.p.clone().add(new THREE.Vector3(0, 0.6, 0)), g.yaw);
       k.hold = 0; k.progress = 0;

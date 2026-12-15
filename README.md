@@ -34,6 +34,8 @@ Screens were checked side by side against screenshots of the original exe.
 * The race camera is the original's (PlayerCamera): it follows the kart's heading and the slope, pulls back with
   speed, swings out in drifts, moves in when a wall is behind the kart, and orbits to the front at the finish.
   V switches to the first-person view and Left Ctrl looks behind. Its field of view is the Video option's.
+* The results screen renders the player's fumo as the original's ResultPlayerUI does: the same camera, point light
+  and model pose, lit by the circuit's ambient and (except in Forest of Magic, whose sun leaves that layer out) its sun.
 * Online is greyed out in the menu, as in 0.2.1.
 
 ## Install
@@ -79,7 +81,9 @@ Known approximations and gaps:
   sun shadow set up like the original's default quality level ("Medium": 75 m, one cascade), the sun intensity in
   gamma space as the original's graphics settings have it, and the race camera's bloom and per-circuit HDR colour
   grading. What is still approximated:
-  * surfaces use a Lambert model instead of Unity's Standard BRDF, without normal maps or specular highlights;
+  * surfaces use a Lambert model instead of Unity's Standard BRDF, without normal maps or specular highlights.
+    The fumos are the exception: their Standard materials have black specular and zero smoothness, which leaves
+    the BRDF's Disney diffuse, and the port uses that;
   * the objects lit by light probes get the probe lighting interpolated as Unity does (per renderer, through the
     probes' tetrahedra), except that all moving objects (karts, items) share the probes at the player's kart, and
     beyond the shadow distance they don't use the probes' baked sun occlusion;
@@ -91,7 +95,8 @@ Known approximations and gaps:
 * The uGUI blends in linear light. The port blends in sRGB, so it compensates: `js/ui.js` adjusts the alpha of
   translucent colours, and `export_ui.py` remaps the partial alpha of the sprites to match. This is close, but
   not exact.
-* The Grand Prix ceremony is a simple placeholder; the results screen renders the fumo differently.
+* The Grand Prix ceremony is a simple placeholder.
+* On the results screen the sun casts no shadow on the fumo. In the original it may, coarsely; that was not checked.
 * Custom Race's "UFO" item type plays like Default. The Grand Prix extra items for players with few points
   are not ported.
 * The Music Room plays the in-game versions of the tracks.

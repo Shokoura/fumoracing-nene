@@ -56,9 +56,23 @@ uniform sampler2D uMetalMap; uniform float uMetal; uniform float uGloss;`)
   return mat;
 }
 
+// The fumos' Standard (Specular setup) materials have black specular and zero smoothness: Unity's BRDF1 then leaves
+// only the direct lights' Disney diffuse at perceptual roughness 1, which brightens the surface where the light and
+// the view graze it (the ambient stays Lambertian). A class, so that clones (race.js tint) keep it.
+const DISNEY = `float dotNV = abs( dot( geometryNormal, geometryViewDir ) );
+	float dotLH = saturate( dot( directLight.direction, normalize( directLight.direction + geometryViewDir ) ) );
+	float fd90m1 = 2.0 * dotLH * dotLH - 0.5, fl = 1.0 - dotNL, fv = 1.0 - dotNV;
+	vec3 irradiance = dotNL * ( 1.0 + fd90m1 * fl * fl * fl * fl * fl ) * ( 1.0 + fd90m1 * fv * fv * fv * fv * fv ) * directLight.color;`;
+class FumoMaterial extends THREE.MeshLambertMaterial {
+  onBeforeCompile(sh) {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_lambert_pars_fragment>',
+      THREE.ShaderChunk.lights_lambert_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', DISNEY));
+  }
+}
+
 function stdMaterial(m, kind) {
   const map = texture(m.map);
-  if (kind === 'fumo') return new THREE.MeshLambertMaterial({ map, color: srgbColor(m.color), alphaTest: m.cutout ? m.cut : 0 });
+  if (kind === 'fumo') return new FumoMaterial({ map, color: srgbColor(m.color), alphaTest: m.cutout ? m.cut : 0 });
   const mat = new THREE.MeshStandardMaterial({ map, color: srgbColor(m.color), roughness: 1 - (m.gloss ?? 0.5) * 0.8, metalness: (m.metallic || 0) * 0.55, alphaTest: m.cutout ? m.cut : 0 });
   if (m.emissive != null) { mat.emissiveMap = texture(m.emissive); mat.emissive = srgbColor(m.emissiveColor); }
   return mat;

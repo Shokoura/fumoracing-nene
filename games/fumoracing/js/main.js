@@ -63,7 +63,7 @@ const RACE_GRADING = {
 };
 const MENU_ENV = {
   fog: { on: true, color: [0.6078, 0.9529, 1.0], density: 0.015 },
-  ambient: { mode: 1, sky: [1.0, 0.9405, 0.8255], equator: [0.6249, 0.8551, 0.8774], ground: [0.8666, 1.0, 0.3632], intensity: 1 },
+  ambient: { mode: 1, sky: [1.0, 0.9405, 0.8255], equator: [0.6249, 0.8551, 0.8774], ground: [0.8666, 1.0, 0.3632], intensity: 0 },   // as stored (see ambientScale)
   sky: { image: 'assets/sky/day.webp', tint: [0.5, 0.5, 0.5], exposure: 1, rotation: 0 },
   sun: { dir: [0.1756, 0.5136, -0.8398], color: [1, 1, 1], intensity: 1 },
 };
@@ -389,7 +389,7 @@ function showRaceResults() {
     .sort((a, b) => (a.k.finished && b.k.finished ? a.t - b.t : a.k.finished ? -1 : b.k.finished ? 1 : a.t - b.t));
   const n = order.length;
   const rows = order.map(({ k, t }, i) => {
-    const r = g.lineup[race.karts.indexOf(k)], pts = raceScore(i, n);
+    const r = g.lineup[k.entry ?? race.karts.indexOf(k)], pts = raceScore(i, n);
     if (g.mode === 'GrandPrix') r.points += pts; else r.points = pts;
     return { char: r.char, skin: r.skin, vehicle: r.vehicle, name: r.name, rank0: i, time: t, score: r.points, diff: pts, colors: r.colors, isPlayer: k === P, human: k === P };
   });
@@ -400,7 +400,8 @@ function showRaceResults() {
     if (sc === 'mountains' && P.finishTime <= AYA_TIME) unlock('aya');
   }
   hud.end();
-  hud.showResults(rows, { scoreboard: g.mode !== 'TimeTrials' });
+  const info = tracks.find((t) => t.id === TRACK_DIR[UI.data.Circuits[g.circuits[g.idx]]._scene]);
+  hud.showResults(rows, { scoreboard: g.mode !== 'TimeTrials', env: info ? info.env : null });
   playMusic('Results');
 }
 function updateResults(dt) {

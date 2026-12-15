@@ -178,7 +178,7 @@ export class Node {
     st.padding = `${pt}px ${pr}px ${pb}px ${pl}px`; st.boxSizing = 'border-box';
     const ax = AL_X[L.al % 3], ay = AL_Y[Math.floor(L.al / 3)];
     if (L.dir === 'g') { this.gridLayout(); return; }
-    st.display = 'flex'; st.flexDirection = (L.dir === 'h' ? 'row' : 'column') + (L.rev ? '-reverse' : ''); st.gap = `${L.sp}px`;
+    st.display = this.disp = 'flex'; st.flexDirection = (L.dir === 'h' ? 'row' : 'column') + (L.rev ? '-reverse' : ''); st.gap = `${L.sp}px`;
     if (L.dir === 'h') { st.justifyContent = ax === 'start' ? 'flex-start' : ax === 'end' ? 'flex-end' : 'center'; st.alignItems = ay === 'start' ? 'flex-start' : ay === 'end' ? 'flex-end' : 'center'; }
     else { st.justifyContent = ay === 'start' ? 'flex-start' : ay === 'end' ? 'flex-end' : 'center'; st.alignItems = ax === 'start' ? 'flex-start' : ax === 'end' ? 'flex-end' : 'center'; }
   }
@@ -345,7 +345,7 @@ export class Node {
   // ---------------------------------------------------------------- api
   setActive(on) {
     on = !!on; if (on === this.active) return this; this.active = on;
-    this.el.style.display = on ? '' : 'none';
+    this.el.style.display = on ? this.disp || '' : 'none';   // a layout group keeps its flex box
     if (this.parent && this.parent.d.lay && this.parent.d.lay.dir === 'g') this.parent.gridLayout();
     if (on) { this.cv.refit(this); this.autoPlay(); } else this.stopAnim();
     return this;

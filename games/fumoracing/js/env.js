@@ -37,7 +37,16 @@ export function applyEnv(scene, t, { shadows = false, probes = false } = {}) {
       scene.background = tex; scene.backgroundIntensity = k; scene.backgroundRotation.set(0, -THREE.MathUtils.degToRad(e.sky.rotation || 0), 0);
     });
   } else scene.background = srgb(e.sky.tint);
-  const a = e.ambient, amb = a.intensity * LIGHT_K;
+  addEnvLights(scene, e, { shadows, probes });
+}
+
+// Unity scales the ambient by RenderSettings.ambientIntensity only when it comes from the skybox: the Lighting window
+// offers the multiplier for that source alone, and the menu scene, which stores 0 with a gradient, lights its fumos.
+export const ambientScale = (a) => (a.mode === 0 ? a.intensity : 1);
+
+/** the scene's ambient light and sun; with `layer`, the sun only if its culling mask has that layer */
+export function addEnvLights(scene, e, { shadows = false, probes = false, layer = -1 } = {}) {
+  const a = e.ambient, amb = ambientScale(a) * LIGHT_K;
   if (probes) {   // baked light probes: moving objects take theirs at the player's kart (see setProbe)
     const lp = new THREE.LightProbe(); scene.add(lp); scene.userData.probe = lp;
   } else if (a.mode === 3) {
@@ -47,7 +56,7 @@ export function applyEnv(scene, t, { shadows = false, probes = false } = {}) {
     scene.add(new THREE.HemisphereLight(srgb(a.sky), ground, amb));
   }
   const s = e.sun;
-  if (s) {
+  if (s && (layer < 0 || s.mask == null || (s.mask >>> layer) & 1)) {
     const sun = new THREE.DirectionalLight(lightColor(s.color, s.intensity), LIGHT_K);
     sun.position.set(s.dir[0], s.dir[1], s.dir[2]).multiplyScalar(100); scene.add(sun);
     if (shadows) {

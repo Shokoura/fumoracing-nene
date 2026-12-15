@@ -6,8 +6,16 @@ import * as THREE from '../assets/vendor/three.module.min.js';
 import { UI, loadCanvas } from './ui.js';
 import { tapPrompts, sfxName } from './nav.js';
 import { Fumos } from './fumos.js';
-import { LIGHT_K } from './env.js';
+import { LIGHT_K, addEnvLights } from './env.js';
 import { mouseHover } from './input.js';
+
+// GameManager.GetColor(player): its colours [white, red, blue, yellow, green] from the second on (the results banner)
+const PLAYER_COLORS = [[1, 0, 0, 1], [0, 0, 1, 1], [1, 0.9216, 0.0157, 1], [0, 1, 0, 1]];
+let _lut = null;
+/** 8-bit linear -> 8-bit sRGB */
+const srgbLut = () => (_lut ||= Uint8Array.from({ length: 256 }, (_, v) => {
+  const c = v / 255; return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
+}));
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -322,9 +330,10 @@ export class Hud {
   // ------------------------------------------------------------------ results (ResultsScreen)
   /**
    * rows: [{ char, skin, vehicle, name, rank0, time, score, diff, colors, isPlayer }] in finishing order;
-   * scoreboard: show the ResultsScoreboard after the players' panel (GameMode.ShowsScoreboardAtResults)
+   * scoreboard: show the ResultsScoreboard after the players' panel (GameMode.ShowsScoreboardAtResults);
+   * env: the circuit's lighting (tracks.json env), which lights the racers' fumos
    */
-  async showResults(rows, { scoreboard }) {
+  async showResults(rows, { scoreboard, env = null }) {
     const n = this.n, R = n.results, app = this.app;
     this.cv.show(false); n.minimap.setActive(false);
     R.setActive(true); this.res = { stage: 0, scoreboard, rows };
@@ -339,28 +348,42 @@ export class Hud {
       p.$('rank').setText(String(r.rank0 + 1)); p.$('rank').setTextColor(rankColor(r.rank0 / rows.length));
       p.$('Time').setText(fmtTime(r.time, sc._spacing || 18));
       p.$('readyfade').setAlpha(0);
-      this.renderFumo(p.$('fumo'), r);
+      p.$('banner').setColor(PLAYER_COLORS[i]);
+      this.renderFumo(p.$('fumo'), r, env);
     });
     R.$('Prompt').setActive(true);
   }
-  /** the ResultsRT camera: the racer's fumo on a transparent background */
-  async renderFumo(node, r) {
+  /**
+   * ResultPlayerUI.Init: a camera ("rt camera", culling only layer RenderT) renders the racer's model once into a copy
+   * of ResultsRT (512 x 512, 8-bit linear, no MSAA, cleared to transparent). The model is its LOD0, turned 200 degrees
+   * about its up axis; the camera stands 1.1 m in front of it and 0.5 m up, looking straight ahead with a 60 degree
+   * field of view, with a white point light (range 15) on it. The circuit's ambient lights the model too, and so does
+   * its sun where the sun's culling mask has RenderT (not in the Forest of Magic).
+   */
+  async renderFumo(node, r, env) {
     const app = this.app, canvas = node.rawEl; if (!canvas) return;
     const size = 512; canvas.width = canvas.height = size;
     try {
       const f = await Fumos.fumo(Fumos.modelName(r.char, r.skin), 'hi');
+      f.rotation.y = THREE.MathUtils.degToRad(-200);   // Transform.Rotate(Vector3.up * 200), x mirrored
       const sc = new THREE.Scene(); sc.add(f);
-      sc.add(new THREE.HemisphereLight(0xffffff, 0x5a5a6a, 1.1 * LIGHT_K * 0.5));
-      const dl = new THREE.DirectionalLight(0xffffff, 1.2 * LIGHT_K * 0.6); dl.position.set(-1, 2, -3); sc.add(dl);
-      const box = new THREE.Box3().setFromObject(f), c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).y || 1;
-      const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 50); cam.position.set(c.x, c.y + h * 0.05, c.z - h * 2.4); cam.lookAt(c);
-      const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+      if (env) addEnvLights(sc, env, { layer: 11 });
+      const cam = new THREE.PerspectiveCamera(60, 1, 0.3, 1000); cam.position.set(0, 0.5, -1.1); cam.rotation.y = Math.PI;   // looks along +z
+      // Unity's point light falls off as 1 / (1 + 25 (d / range)^2); over the model, d ~ 0.8-1.4 m, that is ~0.9 / d^0.237
+      const pl = new THREE.PointLight(0xffffff, 0.9 * LIGHT_K, 0, 0.237); pl.position.copy(cam.position); sc.add(pl);
+      const rt = new THREE.WebGLRenderTarget(size, size);   // RGBA8 holding the linear colour, as ResultsRT does
       const R = app.renderer, prevT = R.getRenderTarget(), prevC = new THREE.Color(); R.getClearColor(prevC); const prevA = R.getClearAlpha();
       R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(sc, cam);
       const buf = new Uint8Array(size * size * 4); R.readRenderTargetPixels(rt, 0, 0, size, size, buf);
       R.setRenderTarget(prevT); R.setClearColor(prevC, prevA); rt.dispose();
-      const ctx = canvas.getContext('2d'), img = ctx.createImageData(size, size);
-      for (let y = 0; y < size; y++) img.data.set(buf.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+      // the RawImage samples the linear texture and the screen stores sRGB
+      const lut = srgbLut(), ctx = canvas.getContext('2d'), img = ctx.createImageData(size, size), d = img.data;
+      for (let y = 0; y < size; y++) {
+        const a = (size - 1 - y) * size * 4, b = y * size * 4;
+        for (let i = 0; i < size * 4; i += 4) {
+          d[b + i] = lut[buf[a + i]]; d[b + i + 1] = lut[buf[a + i + 1]]; d[b + i + 2] = lut[buf[a + i + 2]]; d[b + i + 3] = buf[a + i + 3];
+        }
+      }
       ctx.putImageData(img, 0, 0);
     } catch (e) { console.warn('results fumo', e); }
   }
