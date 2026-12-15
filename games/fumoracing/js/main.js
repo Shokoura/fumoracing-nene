@@ -135,6 +135,7 @@ const app = {
   get raceFx() { return raceFx; },
   get hud() { return hud; },                           // (for tests)
   get race() { return race; },                         // (for tests)
+  get menu() { return menu; },                         // (for tests)
 };
 window.__app = app;
 for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v);
@@ -501,6 +502,12 @@ function frame(now) {
 }
 
 // ------------------------------------------------------------------ boot
+/** the page's own texts, as custom.json may change them */
+function pageTexts() {
+  const set = (el, orig) => { const t = UI.text(orig); if (el && t !== orig) el.innerText = t; };
+  set($('#boot p'), 'Loading content\nWait warmly...'); set($('#tap'), 'Click or press a key');
+  set($('#rotate div'), 'Turn your device sideways'); set($('#loadtxt'), 'LOADING');
+}
 async function boot() {
   resize(); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
   requestAnimationFrame(frame);
@@ -509,8 +516,9 @@ async function boot() {
     if (typeof DecompressionStream === 'undefined') throw new Error('This browser is too old to run the game (no DecompressionStream).');
     if (!renderer.getContext()) throw new Error('WebGL is not available.');
     await UI.load();
+    pageTexts();
     if (save.lang) UI.setLang(save.lang);
-    else if (window.Nene && Nene.inLauncher) { try { const u = await Promise.race([Nene.ready, new Promise((r) => setTimeout(r, 1500))]); if (u && u.lang === 'es') UI.setLang('es'); } catch { /* */ } }
+    else if (window.Nene && Nene.inLauncher) { try { const u = await Promise.race([Nene.ready, new Promise((r) => setTimeout(r, 1500))]); if (u && u.lang && UI.hasLang(u.lang)) UI.setLang(u.lang); } catch { /* */ } }
     const [meta] = await Promise.all([
       fetch('assets/tracks.json').then((r) => r.json()),
       Fumos.init(renderer), document.fonts.load('32px Alphakind'), document.fonts.load('16px "Liberation Sans"'),

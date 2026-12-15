@@ -412,7 +412,7 @@ function snapAxis(ch, ax, dpr, X0, r) {
  */
 export class SdfText {
   constructor(node, key) {
-    this.node = node; this.f = FONTS[key]; this.dirty = true; this.content = true; this.items = null; this.K = [0, 0];
+    this.node = node; this.f = FONTS[key]; this.dirty = true; this.content = true; this.items = null; this.K = [0, 0]; this.off = false;
     this.rx = this.ry = 0; this.was = false; this.phase = LIVE.size % 10; this.frames = 0;
     this.cv = document.createElement('canvas'); this.cv.className = 'usdf'; this.cv.setAttribute('aria-hidden', 'true');
     this.cv.width = this.cv.height = 0; this.cv.sdf = this;   // (for tests)
@@ -427,6 +427,8 @@ export class SdfText {
     if (!this.items || this.content) { const tx = this.node.txt; this.items = parseText(String(tx.t ?? ''), tx.plain, tx.st || 0); this.content = false; }
     return this.items;
   }
+  /** the font has every character the text shows */
+  covers() { const g = this.f.glyphs; for (const it of this.parsed()) if (isVisible(it.c) && !g.has(it.c)) return false; return true; }
   /** the preferred size of a text whose size a layout group controls (canvas units, margins included) */
   pref() { return preferred(this.f, this.parsed(), this.node.txt); }
   /**
@@ -490,7 +492,7 @@ export function updateSdfTexts() {
   const dpr = window.devicePixelRatio || 1, todo = [];
   for (const t of LIVE) {
     const n = t.node;
-    if (!n.shown() || n.t.style.display === 'none') { t.was = false; continue; }
+    if (t.off || !n.shown() || n.t.style.display === 'none') { t.was = false; continue; }
     if (!t.was) { t.was = true; t.dirty = true; }
     const k = n.screenScale(); if (!(k[0] > 1e-3 && k[1] > 1e-3)) continue;
     const Kx = k[0] * dpr, Ky = k[1] * dpr;

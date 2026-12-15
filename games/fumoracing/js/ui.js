@@ -4,15 +4,20 @@
 import { loadSdfFont, sdfAvailable, SdfText, invalidateSdf, disposeSdf } from './sdftext.js';
 const BASE = 'assets/ui/';
 let SPR = {}, LANG = {}, DATA = {}, ANIMS = {}, MATS = {}, lang = 'en';
+// the site owner's changes (custom.json, see dev/make_custom.py): texts by original text, links, added languages
+const TEXTS = new Map(), LINKS = {}, LANGS = [['en', 'English'], ['es', 'Español']];
 
 // TextMeshPro font assets, drawn from the game's SDF atlases and materials by js/sdftext.js (sdf); where WebGL is
 // missing, CSS text: family, line height (TMP face info), outline (material), glow
+// (a text with characters the game's fonts lack, as a changed text may have, is CSS text too, those characters in
+// the fallback fonts)
+const FALLBACK = 'NeneFallback,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif';
 const FONTS = {
-  ak: { fam: 'Alphakind', lh: 1.219, ol: 0.034, sdf: 'ak' },
-  ak2: { fam: 'Alphakind', lh: 1.219, ol: 0.022, glow: 'rgba(255,193,112,.55)', sdf: 'ak2' },
-  akm: { fam: 'Alphakind', lh: 1.219, ol: 0, sdf: 'akm' },
-  lib: { fam: '"Liberation Sans",Arial,Helvetica,sans-serif', lh: 1.15, ol: 0, sdf: 'lib' },
-  cmd: { fam: 'Alphakind', lh: 1.219, ol: 0 },
+  ak: { fam: 'Alphakind,' + FALLBACK, lh: 1.219, ol: 0.034, sdf: 'ak' },
+  ak2: { fam: 'Alphakind,' + FALLBACK, lh: 1.219, ol: 0.022, glow: 'rgba(255,193,112,.55)', sdf: 'ak2' },
+  akm: { fam: 'Alphakind,' + FALLBACK, lh: 1.219, ol: 0, sdf: 'akm' },
+  lib: { fam: '"Liberation Sans",Arial,Helvetica,' + FALLBACK, lh: 1.15, ol: 0, sdf: 'lib' },
+  cmd: { fam: 'Alphakind,' + FALLBACK, lh: 1.219, ol: 0 },
 };
 const NAMED = { red: '#ff0000', lightblue: '#add8e6', blue: '#0000ff', grey: '#808080', black: '#000000', green: '#00ff00', white: '#ffffff', orange: '#ff8000', purple: '#a020f0', yellow: '#ffff00' };
 
@@ -20,15 +25,24 @@ export const UI = {
   async load() {
     const get = (f) => fetch(BASE + f).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
     const sdf = Promise.all(['ak', 'ak2', 'akm', 'lib'].map(loadSdfFont)).catch((e) => console.warn('sdf font:', e.message));
+    const custom = fetch('custom.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch((e) => { console.warn('custom.json:', e.message); return null; });
     [SPR, LANG, DATA, ANIMS, MATS] = await Promise.all([get('sprites.json'), get('lang.json'), get('data.json'), get('anims.json'), get('mats.json')]);
+    applyCustom(await custom);
     await sdf;
-    const n = (navigator.language || 'en').toLowerCase();
-    lang = n.startsWith('es') ? 'es' : 'en';
+    const n = (navigator.language || 'en').toLowerCase().slice(0, 2);
+    lang = LANG[n] ? n : 'en';
   },
   get data() { return DATA; },
   get lang() { return lang; },
+  /** the languages the Language option offers: [code, name] */
+  get languages() { return LANGS.filter((l) => LANG[l[0]]); },
+  hasLang(l) { return !!LANG[l]; },
   setLang(l) { lang = LANG[l] ? l : 'en'; for (const c of Canvas.all) c.retranslate(); },
   tr(key, fallback) { return (LANG[lang] && LANG[lang][key]) ?? (LANG.en && LANG.en[key]) ?? fallback ?? key; },
+  /** a text as the site owner changed it (custom.json "texts", by the original text) */
+  text(s) { if (typeof s !== 'string' || !TEXTS.size) return s; const r = TEXTS.get(s.includes('\r') ? s.replace(/\r/g, '') : s); return r ?? s; },
+  /** a link as the site owner changed it (custom.json "links"), else def */
+  link(name, def) { return typeof LINKS[name] === 'string' ? LINKS[name] : def; },
   url(key) { return key ? `${BASE}spr/${key}.webp` : ''; },
   maskUrl(key) { return SPR[key] && SPR[key][7] ? `${BASE}spr/${key}.m.webp` : UI.url(key); },
   sprite(key) { return SPR[key]; },
@@ -46,6 +60,18 @@ const ZOOM = (() => {
   const ok = Math.abs(b.getBoundingClientRect().width - 20) < 0.01; a.remove();
   return ok;
 })();
+/** custom.json: phrases per language (added languages too), texts by original text, links */
+function applyCustom(c) {
+  if (!c || typeof c !== 'object') return;
+  const str = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).filter(([, v]) => typeof v === 'string') : []);
+  for (const [code, table] of Object.entries(c.phrases || {})) {
+    if (!/^[a-z]{2,3}(-[a-z0-9]+)?$/i.test(code)) continue;
+    LANG[code] = Object.assign({}, LANG[code] || {}, Object.fromEntries(str(table)));
+  }
+  for (const [code, name] of str(c.languages)) { const l = LANGS.find((x) => x[0] === code); if (l) l[1] = name; else LANGS.push([code, name]); }
+  for (const [k, v] of str(c.texts)) if (k !== v) TEXTS.set(k.replace(/\r/g, ''), v);
+  for (const [k, v] of str(c.links)) LINKS[k] = v;
+}
 const css = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${+(c[3] * a).toFixed(3)})`;
 // The game renders its UI in linear colour space, so a translucent colour blends in linear light, where
 // browsers blend sRGB values. The alpha is remapped to match: exactly for black (the fades darken half as
@@ -174,7 +200,7 @@ export class Node {
     // a controlled child is its preferred size: the text's (an SDF text's from its layout, a CSS text's from the
     // page), an Image's (see imagePref) or none; across the group that is clamped to the group's inner size
     // (LayoutGroup: Clamp(inner, min, flexible > 0 ? inner : preferred))
-    const css = this.t && !this.sdf, pref = this.sdf ? this.sdf.pref() : this.t ? null : this.imagePref();
+    const css = this.t && !this.sdfOn, pref = this.sdfOn ? this.sdf.pref() : this.t ? null : this.imagePref();
     const pMain = pref ? pref[horiz ? 0 : 1] : 0, pCross = pref ? pref[horiz ? 1 : 0] : 0;
     st[main] = ctrlMain ? (css ? 'max-content' : `${num(pMain)}px`) : `${num(horiz ? sx : sy)}px`;
     if (ctrlMain && expMain) st.flex = `1 1 ${num(pMain)}px`;
@@ -304,6 +330,7 @@ export class Node {
   buildText(tx) {
     // LeanLocalized text: the phrase, else the component's fallback text (trf), else what the text holds
     this.txt = { ...tx }; if (this.d.tr) this.txt.t = UI.tr(this.d.tr, this.d.trf ?? tx.t);
+    this.txt.t = UI.text(this.txt.t);
     const t = this.t = document.createElement('div'); t.className = 'ut';
     const f = FONTS[tx.f] || FONTS.ak; this.font = f;
     const m = tx.m || [0, 0, 0, 0];
@@ -317,15 +344,29 @@ export class Node {
     if (tx.st & 16) s.textTransform = 'uppercase'; else if (tx.st & 8) s.textTransform = 'lowercase';
     s.whiteSpace = tx.nowrap ? 'pre' : 'pre-wrap';
     if (tx.ovf === 3 || tx.ovf === 2) s.overflow = 'hidden';
-    if (f.sdf && sdfAvailable(f.sdf)) { this.el.append(t); this.sdf = new SdfText(this, f.sdf); return; }
+    this.el.append(t);
+    if (f.sdf && sdfAvailable(f.sdf)) { this.sdf = new SdfText(this, f.sdf); this.renderText(); return; }
+    this.cssSpans();
+    this.renderTextStyle(); this.renderText();
+  }
+  cssSpans() {
+    if (this.tFill) return;
+    const f = this.font, t = this.t;
     this.tFill = document.createElement('span'); this.tFill.className = 'tf';
     if (f.ol > 0 || f.glow) { this.tOut = document.createElement('span'); this.tOut.className = 'to'; this.tOut.setAttribute('aria-hidden', 'true'); t.append(this.tOut); }
     t.append(this.tFill);
-    this.el.append(t);
-    this.renderTextStyle(); this.renderText();
+  }
+  /** the text is drawn by sdftext.js (not CSS text) */
+  get sdfOn() { return !!this.sdf && !this.cssText; }
+  /** a text the SDF font cannot draw (characters it lacks) is CSS text until it can */
+  useCss(on) {
+    this.cssText = on; this.sdf.off = on; this._html = null;
+    if (on) { this.sdf.cv.style.display = 'none'; this.cssSpans(); this.renderTextStyle(); }
+    else { this.tFill.innerHTML = ''; if (this.tOut) this.tOut.innerHTML = ''; this.t.style.fontSize = ''; this.sdf.dirty = true; }
   }
   renderTextStyle() {
-    if (this.sdf) { this.sdf.dirty = true; return; }
+    if (this.sdfOn) { this.sdf.dirty = true; return; }
+    if (!this.tFill) return;
     const tx = this.txt, f = this.font; const c = tx.c || [1, 1, 1, 1];
     const fs = this.tFill.style;
     if (tx.g) {
@@ -345,18 +386,23 @@ export class Node {
     }
   }
   renderText() {
-    if (this.sdf) { this.sdf.changed(); this.sdfLayout(); return; }
+    if (this.sdf) {
+      this.sdf.changed();
+      const css = !this.sdf.covers(); if (css !== !!this.cssText) this.useCss(css);
+      if (!css) { this.sdfLayout(); return; }
+    }
     const tx = this.txt; const html = richText(String(tx.t ?? ''), tx.plain);
     if (html === this._html) return; this._html = html;
     this.tFill.innerHTML = html;
     if (this.tOut) this.tOut.innerHTML = html.replace(/(color|-webkit-text-fill-color):[^;"]*;?/g, '');
     this.t.style.fontSize = (tx.auto ? tx.auto[1] : tx.sz) + 'px';
     if (tx.auto) this.cv.queueFit(this);
+    if (this.sdf) this.sdfLayout();
   }
   // a layout group sizes an SDF text from its preferred size, which follows the text
   sdfLayout() { const p = this.parent; if (p && p.d.lay && !p.d.lay.off && p.d.lay.dir !== 'g' && !(this.d.le && this.d.le.IgnoreLayout)) this.placeInLayout(); }
   fit() {
-    const tx = this.txt; if (!tx || !tx.auto || this.sdf || !this.t.isConnected) return;
+    const tx = this.txt; if (!tx || !tx.auto || this.sdfOn || !this.t.isConnected) return;
     const box = this.t; const W = box.clientWidth, H = box.clientHeight; if (!W && !H) return;
     let lo = tx.auto[0], hi = tx.auto[1];
     const fits = (sz) => { box.style.fontSize = sz + 'px'; return this.tFill.scrollWidth <= W + 0.5 && this.tFill.offsetHeight <= H + 0.5; };
@@ -373,8 +419,8 @@ export class Node {
     if (on) { this.cv.refit(this); this.autoPlay(); } else this.stopAnim();
     return this;
   }
-  setText(s) { if (!this.txt) return this; this.txt.t = s; this.renderText(); return this; }
-  setTr(key, fb) { if (!this.txt) return this; this.d.tr = key; this.txt.t = UI.tr(key, fb); this.renderText(); return this; }
+  setText(s) { if (!this.txt) return this; this.txt.t = UI.text(s); this.renderText(); return this; }
+  setTr(key, fb) { if (!this.txt) return this; this.d.tr = key; this.txt.t = UI.text(UI.tr(key, fb)); this.renderText(); return this; }
   setTextColor(c) { if (!this.txt) return this; this.txt.c = c; this.renderTextStyle(); return this; }
   setGradient(g) { if (!this.txt) return this; this.txt.g = g; this.renderTextStyle(); return this; }
   setSprite(key) { if (!this.img) this.buildImage({ s: key }); else { this.img.s = key; this.renderImage(); } return this; }
@@ -467,8 +513,8 @@ export class Node {
       const g = this.txt.g ? this.txt.g.map((x) => x.slice()) : [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]];
       g[corner][ch] = v; this.txt.g = g; f.txt = 1; return true;
     }
-    if (a === 'm_fontSize' && this.txt) { this.txt.sz = v; if (this.sdf) { this.sdf.dirty = true; if (!this.txt.auto) this.sdfLayout(); } else if (!this.txt.auto) this.t.style.fontSize = v + 'px'; return false; }
-    if (a === 'm_characterSpacing' && this.txt) { this.txt.cs = v; if (this.sdf) { this.sdf.dirty = true; this.sdfLayout(); } else this.t.style.letterSpacing = v / 100 + 'em'; return false; }
+    if (a === 'm_fontSize' && this.txt) { this.txt.sz = v; if (this.sdfOn) { this.sdf.dirty = true; if (!this.txt.auto) this.sdfLayout(); } else if (!this.txt.auto) this.t.style.fontSize = v + 'px'; return false; }
+    if (a === 'm_characterSpacing' && this.txt) { this.txt.cs = v; if (this.sdfOn) { this.sdf.dirty = true; this.sdfLayout(); } else this.t.style.letterSpacing = v / 100 + 'em'; return false; }
     if (a === 'm_FillAmount' && this.img) { this.img.fa = v; this.applyFill(); return false; }
     if (a === 'm_Sprite' && this.img) { if (typeof v === 'string' && v !== this.img.s) { this.img.s = v; f.img = 1; return true; } return false; }
     if (a === 'm_Enabled') { const on = v > 0.5; if (this.g) this.g.style.display = on ? '' : 'none'; if (this.t && !this.g) this.t.style.display = on ? '' : 'none'; return false; }

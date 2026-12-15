@@ -67,7 +67,10 @@ export class Menu {
     const dc = this.main.$('discordserverbutton'), tip = this.main.$('tooltip');
     dc.on('pointerenter', (e) => { if (!mouseHover(e)) return; dc.play('hover'); tip.setActive(true); });
     dc.on('pointerleave', () => { dc.play('idle'); tip.setActive(false); });
-    dc.on('click', (e) => { e.stopPropagation(); window.open(dc.script('WebLinkButton')._url, '_blank', 'noopener'); });
+    // (the address is custom.json's links.discord when the site owner set one; "" hides the button)
+    const url = UI.link('discord', dc.script('WebLinkButton')._url);
+    if (!url) dc.setActive(false);
+    dc.on('click', (e) => { e.stopPropagation(); if (url) window.open(url, '_blank', 'noopener'); });
     this.buildPanels();
   }
 
@@ -198,7 +201,7 @@ export class Menu {
         sl.el.addEventListener('click', (e) => e.stopPropagation());
       }
     } else if (row.name === 'Language') {
-      const label = row.find('Label'); const langs = [['en', 'English'], ['es', 'Español']];
+      const label = row.find('Label'); const langs = UI.languages;   // English, Español and the languages custom.json adds
       const show = () => label.setText((langs.find((l) => l[0] === UI.lang) || langs[0])[1]);
       it.change = (d) => { const i = langs.findIndex((l) => l[0] === UI.lang); const n = langs[(i + (d || 1) + langs.length) % langs.length]; app.setLang(n[0]); show(); app.sfx('sfx_menu_move'); };
       it.show = show; show();

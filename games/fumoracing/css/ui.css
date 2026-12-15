@@ -1,6 +1,10 @@
 /* original game fonts (see assets/fonts) */
 @font-face { font-family: Alphakind; src: url(../assets/fonts/Alphakind.ttf) format('truetype'); font-display: block; }
 @font-face { font-family: 'Liberation Sans'; src: url(../assets/fonts/LiberationSans-Regular.ttf) format('truetype'); font-display: swap; }
+/* for changed texts with characters the game's fonts lack (custom.json): Korean in the site's own font, when the
+   game runs on nenecookie */
+@font-face { font-family: NeneFallback; src: url(/assets/fonts/PretendardVariable.woff2) format('woff2'); font-weight: 100 900; font-display: swap;
+  unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7AF, U+D7B0-D7FF, U+FF00-FFEF; }
 
 /* uGUI canvases rendered by js/ui.js */
 .uic { position: fixed; inset: 0; pointer-events: none; overflow: hidden; overflow: clip; }

@@ -98,7 +98,7 @@ export class Hud {
   /** MusicPlayUI.OnPlayMusic */
   toast(displayName) {
     const b = this.n.bgm, c = '#F3B9FF';
-    b.setText(`<color=${c}>BGM.</color> ${displayName}`); b.setAlpha(1); b.play('music');
+    b.setText(`<color=${c}>${UI.text('BGM.')}</color> ${UI.text(displayName)}`); b.setAlpha(1); b.play('music');
   }
   /** UnlockedUI: "You can now play as ..." slides down from the top for _duration */
   unlocked(charKey, phrase) {

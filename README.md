@@ -46,6 +46,22 @@ Copy the folder `games/fumoracing` into the `games/` directory of nenecookie. Th
 70 MB, audio 17 MB, characters, vehicles and items 12 MB, UI 3.2 MB, particle textures 1.2 MB); `"cache": true`
 lets the browser keep it.
 
+## Changing texts and links
+
+Every text the game shows can be changed in one file, `games/fumoracing/custom.json`, without touching the code.
+Edit a value, keep the name on its left, and reload the game:
+
+* `phrases` holds the menu, selection, HUD and results texts by phrase name, per language (`en`, `es`).
+  To add a language, add its code and name under `languages` and its phrases under `phrases`; a phrase it leaves
+  out falls back to English. The Language option lists every language there.
+* `texts` holds every other text (the Discord tooltip, the music names and credits, the start-up screen's lines...)
+  by its original text. The replacement shows in every language.
+* `links.discord` is the address of the Discord button on the main menu; `""` hides the button.
+
+Texts take TMP's `<color=#rrggbb>` / `<color=yellow>` tags, and `\n` starts a new line. Characters the game's fonts
+do not have (Korean, for one) are drawn with a fallback font: the site's Pretendard, else the system's.
+`python3 dev/make_custom.py` rebuilds the file from the game data and keeps the edits already in it.
+
 ## Controls
 
 The keyboard and gamepad bindings are the original's. The touch controls are the only addition.
@@ -138,6 +154,7 @@ with the particle quality option at its lowest) but which show in the developer'
 ```
 games/fumoracing/      the game (copy this into nenecookie)
   game.json icon.png index.html
+  custom.json   every text and link, editable (see "Changing texts and links")
   css/       ui.css (canvas rendering) game.css (page, touch controls)
   js/        main.js    app controller: scenes, saves, loop
              ui.js      renders the exported uGUI canvases (rect transforms, images, TMP text, tweens)
@@ -156,7 +173,8 @@ games/fumoracing/      the game (copy this into nenecookie)
              audio/  fonts/  sky/
              vendor/three.module.min.js
 tools/       Python exporters that produce assets/ from the original game (UnityPy)
-dev/         static dev server, model and track viewers, Playwright smoke test
+dev/         static dev server, model and track viewers, Playwright smoke test,
+             make_custom.py (rebuilds custom.json from the game data, keeping its edits)
 ```
 
 ### Local run
