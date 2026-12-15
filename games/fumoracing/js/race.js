@@ -86,7 +86,7 @@ export class Race {
   /**
    * @param {object} o { track, items, scene, racers:[{char, skin, vehicle, name, isPlayer, visual, colors, stats}], laps,
    *                     countdown (seconds: GameMode.GetCountdown, 5 or 3 in Time Trials), custom (Custom Race options),
-   *                     difficulty; online: roster, me, isHost, hooks }
+   *                     difficulty, cheats (js/admin.js, solo races); online: roster, me, isHost, hooks }
    */
   constructor(o) {
     this.o = o; this.items = o.items; this.scene = o.scene;
@@ -98,6 +98,8 @@ export class Race {
     this.fallBoxes = (gp.falls_obb || []).map((c) => new Box3Cp(c)); this.waterBoxes = (gp.water_obb || []).map((c) => new Box3Cp(c));
     this.laps = o.laps || 5; this.diff = DIFFICULTY[o.difficulty] || DIFFICULTY.normal;
     this.custom = o.custom || null;
+    // admin cheats (js/admin.js): read every step; `cheated` stays set once one was on during the race
+    this.cheats = o.roster ? null : o.cheats || null; this.cheated = false; this.queue = [];
     this.time = 0; this.state = o.wait ? 'waiting' : 'countdown'; this.countN = o.countdown ?? 5; this.cdT = 0; this.cdShown = -1; this.events = [];
     this.raceTime = 0;
     this.karts = []; this.visuals = new Map(); this.projectiles = []; this.fx = [];
@@ -236,6 +238,7 @@ export class Race {
     this.time += dt;
     this.events.length = 0;
     this.input = input;
+    if (this.queue.length) { const q = this.queue; this.queue = []; for (const f of q) f(); }   // (admin actions)
     if (this.state === 'countdown') {
       // StartingSequence: onSecondPassed(n) once a second from GetCountdown() down to 0 ("START"), then the race runs
       this.cdT += Math.min(dt, 0.1);
@@ -248,9 +251,11 @@ export class Race {
     }
     const racing = this.state === 'racing' || this.state === 'finishing';
     if (racing) this.raceTime += dt;
+    const c = this.cheats;
+    if (c && racing && !this.cheated && (c.speed !== 1 || c.rivals !== 1 || c.infItems || c.god || c.star)) this.cheated = true;
 
-    // fixed sub-steps for stable physics
-    const step = 1 / 120; let rem = dt;
+    // fixed sub-steps for stable physics (shorter ones when a speed cheat makes karts faster, so they still hit walls)
+    const step = 1 / (120 * (c ? Math.max(1, Math.ceil(Math.max(c.speed, c.rivals))) : 1)); let rem = dt;
     while (rem > 1e-6) {
       const h = Math.min(step, rem); rem -= h;
       for (const k of this.karts) this.stepKart(k, h, racing);
@@ -273,6 +278,11 @@ export class Race {
 
   stepKart(k, h, racing) {
     if (k.remote) return this.stepRemote(k, h);
+    const c = this.cheats;
+    if (c) {
+      k.cheatMul = k.isPlayer ? c.speed : c.rivals; k.god = k.isPlayer && c.god;
+      if (k.isPlayer && c.star && racing && !k.finished) k.star = Math.max(k.star, 0.25);
+    }
     let inp;
     if (k.isPlayer) inp = (racing && !k.finished) ? this.input : { steer: 0, accel: k.finished ? 0 : 0, brake: k.finished ? 0.2 : 0, drift: false };
     else inp = racing ? this.aiInput(k, h) : { steer: 0, accel: 0, brake: 0, drift: false };
@@ -428,7 +438,7 @@ export class Race {
     const accel = speed < target ? 1 : 0;
     const brake = speed > target * 1.12 ? clamp((speed - target) / 14, 0, 0.8) : 0;
     // stuck → respawn
-    if (Math.abs(speed) < 1.8 && k.hold <= 0 && k.fallT <= 0 && k.spin <= 0) { ai.stuck += h; if (ai.stuck > 2.4) { ai.stuck = 0; k.respawn(); } } else ai.stuck = Math.max(0, ai.stuck - h * 2);
+    if (Math.abs(speed) < 1.8 && k.hold <= 0 && k.fallT <= 0 && k.spin <= 0 && k.cheatMul > 0) { ai.stuck += h; if (ai.stuck > 2.4) { ai.stuck = 0; k.respawn(); } } else ai.stuck = Math.max(0, ai.stuck - h * 2);
     // items
     if (k.item && !k.finished && !(k.itemLock > 0)) {
       ai.itemWait -= h;
@@ -498,6 +508,8 @@ export class Race {
     if (k.remote || !k.item || k.itemLock > 0 || k.spin > 0 || k.fallT > 0 || k.frozen > 0) return false;
     const id = k.item, ok = this.items.use(this, k, behind);
     if (ok) this.hooks.item?.(k, id, behind);
+    // admin cheat: the item stays
+    if (ok && k.isPlayer && this.cheats && this.cheats.infItems) { k.item = id; k.itemLock = 0.2; k.chain = null; }
     return ok;
   }
 
@@ -512,6 +524,7 @@ export class Race {
   /** Applies a hit to a kart: shields absorb it; `freeze` freezes instead of spinning out. Returns false when nothing happened. */
   damage(k, { freeze = 0 } = {}) {
     if (k.remote) return false;   // its owner sees the same hit and reports it
+    if (k.god) return false;      // (admin cheat)
     if (k.shield && k.shield.n > 0 && k.invuln <= 0 && k.star <= 0) { k.shield.n--; k.invuln = 0.6; this.events.push({ type: 'shieldhit', kart: k }); return false; }
     if (freeze) {
       if (k.invuln > 0 || k.star > 0) return false;

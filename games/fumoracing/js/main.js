@@ -17,6 +17,7 @@ import { Menu } from './menu.js';
 import { Selection, Pick, LOCKED, LAYERS } from './select.js';
 import { Post } from './post.js';
 import { ParticleFX } from './particles.js';
+import { Admin, cheats } from './admin.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -136,6 +137,7 @@ const app = {
   get hud() { return hud; },                           // (for tests)
   get race() { return race; },                         // (for tests)
   get menu() { return menu; },                         // (for tests)
+  get admin() { return admin; },                       // (for tests)
 };
 window.__app = app;
 for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v);
@@ -172,6 +174,27 @@ addEventListener('keydown', unlockAudio);
 
 // ------------------------------------------------------------------ modules
 const hud = new Hud(app), menu = new Menu(app), sel = new Selection(app);
+// admin cheats (js/admin.js; not in the original): for the site's administrators, in solo races
+const admin = new Admin({
+  race: () => (state === 'race' && race && !race.online ? race : null),
+  online: () => !!(state === 'race' && race && race.online),
+  items: () => Object.keys(items.defs).map((id) => [id, items.icon(id)]),
+  canFinish: () => !!(race && race.state === 'racing' && race.player && !race.player.finished),
+  give(id) {
+    const P = this.race() && race.player; if (!P || P.finished) return;
+    race.cheated = true; P.item = id; P.itemLock = 0; P.chain = null; hud.itemSet(id);
+  },
+  finish() {
+    if (!this.race()) return;
+    race.cheated = true;
+    // (inside the race's update, so the results follow as after a real finish)
+    race.queue.push(() => { const P = race.player; if (P && !P.finished && race.state === 'racing') race.kartFinished(P); });
+  },
+  unlockAll() {
+    let n = 0; for (const id of new Set(Object.values(LOCKED))) if (!save.unlocks[id]) { save.unlocks[id] = true; n++; }
+    if (n) persist(); return n;
+  },
+});
 let items = null, tracks = [], splash = null, ceremonyCv = null, menuFx = null;
 
 // ------------------------------------------------------------------ menu diorama ("render" scene)
@@ -292,7 +315,7 @@ async function runCircuit() {
   camera.far = info.far || 1500; camera.updateProjectionMatrix();
   race = new Race({
     track, items, scene: raceScene, laps: g.laps, countdown: g.mode === 'TimeTrials' ? 3 : 5, custom: g.custom || null, difficulty: 'normal',
-    racers: g.lineup.map((r, i) => ({ ...r, visual: visuals[i] })),
+    racers: g.lineup.map((r, i) => ({ ...r, visual: visuals[i] })), cheats: admin.on ? cheats : null,
   });
   window.__race = race;
   hud.begin(race, { mode: g.mode, circuit: ck, scene, laps: g.laps, camera });
@@ -347,7 +370,7 @@ function updateRace(dt) {
   // FullPower: its own music while the star lasts
   if (fpMusic && P.star <= 0) { fpMusic = 0; playMusic(CIRCUIT_MUSIC[scene], { restart: true, toast: false }); }
   // the hidden unlock on Winter Misty Lake
-  if (!frogDone && !save.unlocks.frog && scene === 'wintermistylake') {
+  if (!frogDone && !save.unlocks.frog && !race.cheated && scene === 'wintermistylake') {
     const b = FROG_BOX, dx = P.pos.x - b.c[0], dz = P.pos.z - b.c[2], c = Math.cos(b.rot), s = Math.sin(b.rot);
     if (Math.abs(dx * c - dz * s) <= b.h[0] && Math.abs(P.pos.y - b.c[1]) <= b.h[1] && Math.abs(dx * s + dz * c) <= b.h[2]) { frogDone = true; unlock('frog'); }
   }
@@ -397,8 +420,8 @@ function showRaceResults() {
     if (g.mode === 'GrandPrix') r.points += pts; else r.points = pts;
     return { char: r.char, skin: r.skin, vehicle: r.vehicle, name: r.name, rank0: i, time: t, score: r.points, diff: pts, colors: r.colors, isPlayer: k === P, human: k === P };
   });
-  // Time Trials: TimeTrials.FinishGame keeps the best total per circuit (tt.save)
-  if (g.mode === 'TimeTrials') {
+  // Time Trials: TimeTrials.FinishGame keeps the best total per circuit (tt.save); not after an admin cheat
+  if (g.mode === 'TimeTrials' && !race.cheated) {
     const sc = UI.data.Circuits[g.circuits[g.idx]]._scene, prev = save.tt[sc];
     if (!prev || P.finishTime < prev.total) { save.tt[sc] = { total: P.finishTime, laps: P.lapTimes.slice(0, race.laps), char: g.lineup[0].char, vehicle: g.lineup[0].vehicle }; persist(); }
     if (sc === 'mountains' && P.finishTime <= AYA_TIME) unlock('aya');
@@ -551,6 +574,7 @@ async function boot() {
   const walk = (n) => { n.autoPlay(); n.kids.forEach(walk); }; walk(splash.root);
   audio.playMusic('music_splash', 0, 0, { loop: false, fade: 0.01 });
   input.consume();
+  admin.init();
   window.__ready = true;
 }
 

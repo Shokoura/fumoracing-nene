@@ -185,6 +185,11 @@ export class Hud {
     this.item = { state: 'roll', t: ITEM_GIVE_TIME, rt: 0, id };
     this.randomize();
   }
+  /** admin cheat (js/admin.js): the item at once, without the roulette */
+  itemSet(id) {
+    const n = this.n; n.item.setActive(true); n.item.play('itemidle');
+    this.item = { state: 'roll', t: 0, rt: 1, id }; this.itemDecided();
+  }
   randomize() {
     const r = this.roulette; let s = r[(Math.random() * r.length) | 0];
     if (s === this._lastRoll && r.length > 1) s = r[(r.indexOf(s) + 1) % r.length];

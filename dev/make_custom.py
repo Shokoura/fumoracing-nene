@@ -7,6 +7,8 @@ usage: python3 dev/make_custom.py
   texts     every other text shown in the game (canvas texts, music names and credits, page texts), by the original
             text; a replacement applies in every language
   links     the Discord button's address ("" hides the button)
+  admin     the admin cheat panel: "cheats" (false removes it) and "users" (usernames that get it besides the site's
+            administrators)
 
 Values already edited in custom.json are kept; texts the game no longer has are dropped. Run it again after
 re-exporting the UI (tools/export_ui.py).
@@ -24,6 +26,7 @@ HELP = [
     '  its code and name under "languages" and its phrases under "phrases" (missing phrases fall back to English).',
     'texts: every other text, by the original text; the replacement shows in every language.',
     'links.discord: the Discord button on the main menu ("" hides it).',
+    'admin.cheats: false removes the admin cheat panel; admin.users: more usernames (besides the site\'s admins) that get it.',
     'Characters missing from the game fonts (Korean, for one) are drawn with a fallback font.',
     'Rich text: <color=#ff0000>red</color>, <color=yellow>...</color>; \\n starts a new line.',
 ]
@@ -66,6 +69,20 @@ def data_texts():
     return [s.replace('\r', '') for s in out if s]
 
 
+def code_texts():
+    """texts the code shows through tx('...') (js/admin.js...), and the item names of the admin panel"""
+    out = []
+    js = os.path.join(GAME, 'js')
+    for f in sorted(os.listdir(js)):
+        if f.endswith('.js'):
+            src = open(os.path.join(js, f), encoding='utf-8').read()
+            for m in re.finditer(r"\btx\((['\"])((?:\\.|(?!\1).)*)\1\)", src):
+                out.append(re.sub(r'\\(.)', lambda e: {'n': '\n', 't': '\t'}.get(e.group(1), e.group(1)), m.group(2)))
+    items = json.load(open(os.path.join(GAME, 'assets', 'items', 'items.json'), encoding='utf-8'))
+    out += [re.sub(r'([a-z])([A-Z0-9])', r'\1 \2', i) for i in items]
+    return out
+
+
 def main():
     lang = json.load(open(os.path.join(UI, 'lang.json'), encoding='utf-8'))
     old = {}
@@ -84,7 +101,7 @@ def main():
             phrases[code] = table
 
     texts = {}
-    for s in PAGE + canvas_texts() + data_texts():
+    for s in PAGE + canvas_texts() + data_texts() + code_texts():
         if s not in texts:
             texts[s] = oldt.get(s, s)
 
@@ -92,7 +109,9 @@ def main():
     languages.update(old.get('languages', {}))
     links = {'discord': 'https://discord.gg/touhoufumoracing'}
     links.update(old.get('links', {}))
-    out = {'help': HELP, 'links': links, 'languages': languages, 'phrases': phrases, 'texts': texts}
+    admin = {'cheats': True, 'users': []}
+    admin.update(old.get('admin', {}))
+    out = {'help': HELP, 'links': links, 'admin': admin, 'languages': languages, 'phrases': phrases, 'texts': texts}
     with open(OUT, 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
         fh.write('\n')

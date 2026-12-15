@@ -5,7 +5,7 @@ import { loadSdfFont, sdfAvailable, SdfText, invalidateSdf, disposeSdf } from '.
 const BASE = 'assets/ui/';
 let SPR = {}, LANG = {}, DATA = {}, ANIMS = {}, MATS = {}, lang = 'en';
 // the site owner's changes (custom.json, see dev/make_custom.py): texts by original text, links, added languages
-const TEXTS = new Map(), LINKS = {}, LANGS = [['en', 'English'], ['es', 'Español']];
+const TEXTS = new Map(), LINKS = {}, ADMIN = { cheats: true, users: [] }, LANGS = [['en', 'English'], ['es', 'Español']];
 
 // TextMeshPro font assets, drawn from the game's SDF atlases and materials by js/sdftext.js (sdf); where WebGL is
 // missing, CSS text: family, line height (TMP face info), outline (material), glow
@@ -43,6 +43,8 @@ export const UI = {
   text(s) { if (typeof s !== 'string' || !TEXTS.size) return s; const r = TEXTS.get(s.includes('\r') ? s.replace(/\r/g, '') : s); return r ?? s; },
   /** a link as the site owner changed it (custom.json "links"), else def */
   link(name, def) { return typeof LINKS[name] === 'string' ? LINKS[name] : def; },
+  /** custom.json "admin": { cheats (false removes the cheat panel), users (more usernames that get it) } */
+  get admin() { return ADMIN; },
   url(key) { return key ? `${BASE}spr/${key}.webp` : ''; },
   maskUrl(key) { return SPR[key] && SPR[key][7] ? `${BASE}spr/${key}.m.webp` : UI.url(key); },
   sprite(key) { return SPR[key]; },
@@ -71,6 +73,11 @@ function applyCustom(c) {
   for (const [code, name] of str(c.languages)) { const l = LANGS.find((x) => x[0] === code); if (l) l[1] = name; else LANGS.push([code, name]); }
   for (const [k, v] of str(c.texts)) if (k !== v) TEXTS.set(k.replace(/\r/g, ''), v);
   for (const [k, v] of str(c.links)) LINKS[k] = v;
+  const a = c.admin;
+  if (a && typeof a === 'object') {
+    if (typeof a.cheats === 'boolean') ADMIN.cheats = a.cheats;
+    if (Array.isArray(a.users)) ADMIN.users = a.users.filter((u) => typeof u === 'string' && u).map((u) => u.toLowerCase());
+  }
 }
 const css = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${+(c[3] * a).toFixed(3)})`;
 // The game renders its UI in linear colour space, so a translucent colour blends in linear light, where

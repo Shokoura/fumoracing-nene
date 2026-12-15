@@ -62,6 +62,23 @@ Texts take TMP's `<color=#rrggbb>` / `<color=yellow>` tags, and `\n` starts a ne
 do not have (Korean, for one) are drawn with a fallback font: the site's Pretendard, else the system's.
 `python3 dev/make_custom.py` rebuilds the file from the game data and keeps the edits already in it.
 
+## Admin cheats
+
+Not in the original game: the site's administrators get a cheat panel. "Administrators" are those the launcher
+reports as admins (`Nene.user.isAdmin`: the site's administrators, and Milk users an admin picked for this game),
+plus any username listed in `custom.json` under `admin.users`; `"admin": { "cheats": false }` removes the panel
+for everyone. Other players see nothing of it.
+
+The panel opens from the wrench button at the left edge of the screen, or with the <kbd>`</kbd> key:
+
+* Speed (0.5× to 3×) and Rivals' speed (0×, which stops them, to 2×);
+* Infinite items (the item stays after use), Invincible (hits, bombs, freezing and frogs do nothing), Star power;
+* Get an item: any of the 25 items at once, the character-only ones included;
+* Finish the race in 1st place, and Unlock all characters (Aya and Frog, saved).
+
+The cheats work in solo races and are off online. A race in which one was on saves no Time Trials record and
+unlocks nothing. On a local test server, `?admin` in the address turns the panel on.
+
 ## Controls
 
 The keyboard and gamepad bindings are the original's. The touch controls are the only addition.
@@ -168,6 +185,7 @@ games/fumoracing/      the game (copy this into nenecookie)
              particles.js   Shuriken particle systems (menu diorama and circuits)
              audio.js   music, sound effects and mixer groups
              online.js  relay networking (not reachable from the menus, as Online is off in 0.2.1)
+             admin.js   the admin cheat panel (not in the original)
              models.js  old model pack, used only by the dev viewers
   assets/    ui/ (canvases, sprites, phrases, data)  fumos/  tracks/<id>/  fx/ (particle textures)  items/
              audio/  fonts/  sky/
@@ -183,6 +201,7 @@ dev/         static dev server, model and track viewers, Playwright smoke test,
 node dev/serve.mjs 8099      # stubs /sdk/nene.js
 open http://localhost:8099/games/fumoracing/
 node dev/tests/flow.cjs quick out/    # menu -> Quick Race -> drive -> pause (also: custom, tt)
+node dev/tests/admin.cjs out/         # the admin cheats
 ```
 
 ### Regenerating the assets (optional)

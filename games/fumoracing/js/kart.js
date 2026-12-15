@@ -53,6 +53,7 @@ export class Kart {
     this.wp = 0; this.progress = 0; this.rank = 1; this.wrongWay = 0;
     this.lastCp = -1; this.respawnPoint = new THREE.Vector3(); this.respawnYaw = 0;
     this.bump = 0; this.events = [];
+    this.cheatMul = 1; this.god = false;   // admin cheats (js/admin.js): speed multiplier, invincible
     this.steerVis = 0; this.roll = 0; this.hop = 0; this.turn = 0;
     this.lastPos = new THREE.Vector3();
     this.applyStats(null, null);
@@ -117,11 +118,11 @@ export class Kart {
     return out.normalize();
   }
 
-  get maxSpeed() { return this.vmax * this.speedScale; }
+  get maxSpeed() { return this.vmax * this.speedScale * this.cheatMul; }
 
   giveBoost(t, mul = T.boostMul) { this.boost = Math.max(this.boost, t); this.boostMul = mul; this.events.push('boost'); }
   hit(kind = 'spin') {
-    if (this.invuln > 0 || this.star > 0 || this.finished && false) return false;
+    if (this.invuln > 0 || this.star > 0 || this.god) return false;
     this.spin = 1.3; this.spinTotal = 1.3; this.invuln = 2.2;
     this.drift.on = false; this.drift.t = 0; this.boost = 0;
     this.speed *= 0.3; this.lat = 0;
@@ -177,9 +178,9 @@ export class Kart {
     if (this.grounded) {
       let speed = this.speed;
       if (inp.accel > 0.01) {
-        if (speed < vmax) {
+        if (speed < vmax && vmax > 0) {             // (vmax is 0 when the rivals' speed cheat stops them)
           const k = 1 - Math.max(0, speed) / vmax;
-          speed += T.acc * this.accMul * (0.3 + 0.7 * k) * inp.accel * dt * (this.boost > 0 ? 2.4 : 1) * (off < 1 ? 0.8 : 1);
+          speed += T.acc * this.accMul * this.cheatMul * (0.3 + 0.7 * k) * inp.accel * dt * (this.boost > 0 ? 2.4 : 1) * (off < 1 ? 0.8 : 1);
         } else speed -= (speed - vmax) * Math.min(1, 2.2 * dt);
       } else if (speed > vmax) speed -= (speed - vmax) * Math.min(1, 2.2 * dt);
       if (inp.brake > 0.01) {
@@ -224,6 +225,7 @@ export class Kart {
         yawRate = sy * r * sf * (speed < -0.5 ? -1 : 1) * (off < 1 ? 0.92 : 1) * this.steerMul;
       }
       if (spinning) yawRate = 0;
+      else if (this.cheatMul > 1) yawRate *= Math.sqrt(this.cheatMul);
       this.yaw += yawRate * dt;
       this.steerVis += (inp.steer - this.steerVis) * Math.min(1, 12 * dt);
       // lateral slip
