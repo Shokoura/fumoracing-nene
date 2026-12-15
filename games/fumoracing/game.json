@@ -1,7 +1,7 @@
 {
   "name": "Touhou Fumo Racing",
-  "description": "Kart racing with fumo plushies, ported from the original 0.2.1: 24 characters, 4 circuits, Quick Race, Grand Prix, Custom Race and Time Trials. Keyboard, gamepad or touch.",
-  "descriptionKo": "후모 인형들의 카트 레이싱, 원작 0.2.1 이식판. 캐릭터 24명, 서킷 4개, 퀵 레이스·그랑프리·커스텀 레이스·타임 트라이얼. 키보드, 게임패드, 터치 지원.",
+  "description": "Kart racing with fumo plushies, ported from the original 0.2.1: 24 characters, 4 circuits, Quick Race, Grand Prix, Custom Race, Time Trials and online races with quick match. Keyboard, gamepad or touch.",
+  "descriptionKo": "후모 인형들의 카트 레이싱, 원작 0.2.1 이식판. 캐릭터 24명, 서킷 4개, 퀵 레이스·그랑프리·커스텀 레이스·타임 트라이얼, 빠른 매칭 온라인 레이스. 키보드, 게임패드, 터치 지원.",
   "accent": "#ff8fd0",
   "order": 40,
   "saves": true,
