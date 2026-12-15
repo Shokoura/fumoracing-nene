@@ -7,12 +7,13 @@ systems of big purple smoke puffs rising from the bottom corners, lit by the sce
 and its trilight ambient.
 
 usage (from the folder that holds the extracted game, like the other tools):
-  export_selbg.py <out dir>   e.g. games/fumoracing/assets/ui
+  export_selbg.py <out dir> [<texture dir>]   e.g. games/fumoracing/assets/ui games/fumoracing/assets/fx
 
 Writes
   selbg.json     camera, sprite, lights, ambient and the smoke systems (positions and directions in three.js
                  space: Unity's with x mirrored; colours as Unity stores them, in gamma space)
-  tsmoke.webp    the smoke flipbook (9 x 9 frames)
+  <texture dir>/tsmoke.webp   the smoke flipbook (9 x 9 frames), shared with Winter Misty Lake's chimney smoke
+                 (export_fx.py); default <out dir>/../fx, kept if there
 """
 import sys, os, json
 import numpy as np
@@ -48,6 +49,8 @@ def gradient(g):
 
 def main():
     out_dir = sys.argv[1]
+    tex_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(out_dir, '..', 'fx')
+    os.makedirs(tex_dir, exist_ok=True)
     load_all()
     sf = REG[SELECTION]
     S = Scene(None, sf)
@@ -113,9 +116,9 @@ def main():
             'material': {'name': md['m_Name'], 'color': rgba(dict(props['m_Colors'])['_Color']),
                          'floats': {k: v for k, v in props['m_Floats'] if k in ('_Mode', '_SrcBlend', '_DstBlend', '_Glossiness', '_Metallic', '_LightingEnabled', '_SpecularHighlights')},
                          'texture': tex.read_typetree()['m_Name'] if tex else None}})
-        if tex is not None and not os.path.exists(os.path.join(out_dir, 'tsmoke.webp')):
+        if tex is not None and not os.path.exists(os.path.join(tex_dir, 'tsmoke.webp')):
             im = tex.read().image.convert('RGBA')
-            im.save(os.path.join(out_dir, 'tsmoke.webp'), 'WEBP', quality=82, alpha_quality=90, method=6)
+            im.save(os.path.join(tex_dir, 'tsmoke.webp'), 'WEBP', quality=82, alpha_quality=90, method=6)
     out['smoke'] = systems
     json.dump(out, open(os.path.join(out_dir, 'selbg.json'), 'w'), indent=1)
     print(json.dumps(out)[:600])

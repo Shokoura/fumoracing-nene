@@ -3,7 +3,7 @@
 // slow particle systems of big purple smoke puffs rising from the bottom corners (material SmokeFX:
 // Particles/Standard Surface in Fade mode, lit by the scene's two directional lights and its trilight ambient).
 // The camera has no post-processing; it renders in HDR, so the smoke blends in linear light (through Post).
-// Data: assets/ui/selbg.json and tsmoke.webp (tools/export_selbg.py).
+// Data: assets/ui/selbg.json and assets/fx/tsmoke.webp (tools/export_selbg.py).
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { lightColor } from './env.js';
 
@@ -42,12 +42,12 @@ function lighting(d, n) {
 
 const VS = /* glsl */`
   attribute vec3 iPos; attribute float iFrame; attribute float iAlpha;
-  uniform float uSize, uMaxFrac, uTanHalf; uniform vec2 uTiles;
+  uniform float uSize, uMaxFrac; uniform vec2 uTiles;
   varying vec2 vUv; varying float vAlpha;
   void main() {
     vec4 mv = viewMatrix * vec4(iPos, 1.0);
-    // ParticleSystemRenderer.maxParticleSize: at most this fraction of the viewport
-    float s = min(uSize, uMaxFrac * 2.0 * -mv.z * uTanHalf);
+    // ParticleSystemRenderer.maxParticleSize: at most this fraction of the viewport width at the particle's depth
+    float s = min(uSize, uMaxFrac * 2.0 * -mv.z / projectionMatrix[0][0]);
     mv.xy += position.xy * s;
     gl_Position = projectionMatrix * mv;
     float col = mod(iFrame, uTiles.x), row = floor(iFrame / uTiles.x);   // frames from the top left, row by row
@@ -106,10 +106,10 @@ class Smoke {
 }
 
 export class SelBackdrop {
-  async load(base = 'assets/ui/') {
+  async load(base = 'assets/ui/', textures = 'assets/fx/') {
     const d = this.d = await fetch(base + 'selbg.json').then((r) => r.json());
     const loader = new THREE.TextureLoader();
-    const [bgTex, smokeTex] = await Promise.all([loader.loadAsync(base + 'spr/' + d.sprite.sprite + '.webp'), loader.loadAsync(base + d.smoke[0].material.texture + '.webp')]);
+    const [bgTex, smokeTex] = await Promise.all([loader.loadAsync(base + 'spr/' + d.sprite.sprite + '.webp'), loader.loadAsync(textures + d.smoke[0].material.texture + '.webp')]);
     bgTex.colorSpace = THREE.SRGBColorSpace; bgTex.generateMipmaps = false; bgTex.minFilter = THREE.LinearFilter;
     smokeTex.colorSpace = THREE.SRGBColorSpace; smokeTex.wrapS = smokeTex.wrapT = THREE.RepeatWrapping; smokeTex.minFilter = THREE.LinearMipmapNearestFilter;
 
@@ -143,7 +143,7 @@ export class SelBackdrop {
       vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
       uniforms: {
         map: { value: smokeTex }, uTiles: { value: new THREE.Vector2(...(s0.tiles || [1, 1])) },
-        uSize: { value: s0.size }, uMaxFrac: { value: s0.maxParticleSize }, uTanHalf: { value: Math.tan(THREE.MathUtils.degToRad(c.fov) / 2) },
+        uSize: { value: s0.size }, uMaxFrac: { value: s0.maxParticleSize },
         // albedo = texture x particle colour x material colour (colours linearised, as in a linear-space project)
         uTint: { value: linRGB(s0.color).multiply(linRGB(m.color)) }, uAlpha: { value: s0.color[3] * m.color[3] },
         uLight: { value: light }, uSpec: { value: spec },

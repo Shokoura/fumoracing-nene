@@ -90,6 +90,7 @@ renderer.setClearColor(0x000000, 1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;   // the sun's real-time shadow in races
 let lowPerf = false;   // set when even the lowest resolution runs slowly: the next races go without real-time shadows and post-processing
 let raceProbes = null; // the circuit's baked light probes (see renderRace)
+let raceFx = null;     // the circuit's particle systems (none in low-performance mode, like the original's lowest particle quality)
 let racePP = false;    // the race is drawn through the race camera's post-processing
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
 const menuCam = new THREE.PerspectiveCamera(MENU_CAM.fov, 1, 0.05, 2000);
@@ -126,6 +127,7 @@ const app = {
   toMenu, startSelection, startGame, menuFumos: randomMenuFumos,
   get state() { return state; },
   get menuFx() { return menuFx; },
+  get raceFx() { return raceFx; },
 };
 window.__app = app;
 for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v);
@@ -264,16 +266,19 @@ async function runCircuit() {
   state = 'loading'; audio.stopMusic(0.3); want = null;
   showLoading(true, P.char, P.skin);
   const info = tracks.find((t) => t.id === dir);
-  let track, visuals;
+  let track, visuals, fx;
   try {
     audio.preload([...ITEM_SFX, 'sfx_boost', 'sfx_hit', 'sfx_bomb', 'sfx_land', 'sfx_jump', 'sfx_freeze', 'sfx_ofuda', 'sfx_star', MUSIC_FILE[CIRCUIT_MUSIC[scene]], 'music_results']);
-    [track, visuals] = await Promise.all([
+    [track, visuals, fx] = await Promise.all([
       loadTrack(`assets/tracks/${dir}`, { renderer }),
       Promise.all(g.lineup.map((r) => Fumos.racer(UI.data, { char: r.char, skin: r.skin, vehicle: r.vehicle, lod: r.isPlayer ? 'hi' : 'lo' }))),
+      // the circuit's particle systems, as its ParticlesActivator shows them at the default particle quality
+      lowPerf ? null : new ParticleFX().load(`assets/tracks/${dir}/`, { env: info.env }).catch((e) => { console.warn('particles', e); return null; }),
     ]);
   } catch (e) { console.error(e); showLoading(false); toMenu('main'); return; }
   if (state !== 'loading' || game !== g) return;
   raceScene = new THREE.Scene(); applyEnv(raceScene, info, { shadows: !lowPerf, probes: !!track.probes }); raceScene.add(track.group); raceProbes = track.probes;
+  raceFx = fx; if (fx) raceScene.add(fx.group);
   racePP = !!post && !lowPerf;
   if (racePP) post.setProfile({ bloom: RACE_BLOOM, grading: { hdr: true, ...(RACE_GRADING[scene] || {}) } });
   camera.far = info.far || 1500; camera.updateProjectionMatrix();
@@ -293,6 +298,7 @@ async function runCircuit() {
 function disposeRace() {
   if (race) { race.dispose(); race = null; }
   if (raceScene) { raceScene.traverse((o) => { if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); raceScene = null; }
+  raceFx = null;
   audio.stopEngine(); fpMusic = 0;
 }
 
@@ -325,6 +331,7 @@ function updateRace(dt) {
   race.update(dt, inp);
   raceEvents();
   race.updateCamera(camera, dt, camera.aspect, inp.behind);
+  if (raceFx) raceFx.update(dt, camera);
   hud.update(dt);
   audio.updateEngine(clamp(Math.abs(P.speed) / (P.vmax || 40), 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
   const scene = UI.data.Circuits[game.circuits[game.idx]]._scene;
@@ -470,7 +477,7 @@ function frame(now) {
       if (splashT >= SPLASH_LEN) { splash.show(false); toMenu('main'); }
       break;
     case 'menu':
-      menu.update(dt); if (menuFx) menuFx.update(dt);
+      menu.update(dt); if (menuFx) menuFx.update(dt, menuCam);
       if (post) { if (post.profile !== MENU_PP) post.setProfile(MENU_PP); post.render(menuScene, menuCam); } else renderer.render(menuScene, menuCam);
       break;
     case 'select': renderer.clear(); sel.update(dt); sel.backdrop.render(renderer, post, dt); break;
