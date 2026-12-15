@@ -10,6 +10,7 @@ import { Items, ITEM_SFX } from './items.js';
 import { loadTrack, windTime } from './track.js';
 import { applyEnv, updateSunShadow, setProbe, LIGHT_K } from './env.js';
 import { Race } from './race.js';
+import { RaceCamera } from './camera.js';
 import { Hud, raceScore } from './hud.js';
 import { Menu } from './menu.js';
 import { Selection, Pick, LOCKED, LAYERS } from './select.js';
@@ -69,11 +70,12 @@ const MENU_ENV = {
 
 // ------------------------------------------------------------------ saves (localStorage + the launcher's save slots)
 const KEY = 'fumoracing.v2';
-const save = { vol: {}, lang: '', tt: {}, unlocks: {}, custom: null, pick: null };
+const save = { vol: {}, lang: '', tt: {}, unlocks: {}, custom: null, pick: null, fov: 60 };
 function mergeSave(s) {
   if (!s || typeof s !== 'object') return;
   if (s.vol && typeof s.vol === 'object') for (const [k, v] of Object.entries(s.vol)) if (typeof v === 'number') save.vol[k] = clamp(v, 0, 1);
   if (typeof s.lang === 'string') save.lang = s.lang;
+  if (typeof s.fov === 'number' && isFinite(s.fov)) save.fov = clamp(Math.round(s.fov), 40, 150);
   if (s.tt && typeof s.tt === 'object') for (const [sc, r] of Object.entries(s.tt)) { if (r && isFinite(r.total) && !(save.tt[sc] && save.tt[sc].total <= r.total)) save.tt[sc] = r; }
   if (s.unlocks && typeof s.unlocks === 'object') for (const [k, v] of Object.entries(s.unlocks)) if (v) save.unlocks[k] = true;
   if (s.custom && typeof s.custom === 'object') save.custom = s.custom;
@@ -120,6 +122,8 @@ const app = {
   volume: (k) => audio.volume(k),
   setVolume: (k, v) => { audio.setVolume(k, v); save.vol[k] = v; persist(); },
   setLang: (l) => { UI.setLang(l); save.lang = UI.lang; persist(); },
+  fov: () => save.fov,                                 // the race camera reads it when a race starts, like the original
+  setFov: (v) => { save.fov = clamp(Math.round(v), 40, 150); persist(); },
   isUnlocked: (id) => !!save.unlocks[id],
   record: (scene) => save.tt[scene] || null,
   fmtTime: (t) => { const ms = Math.floor(Math.max(0, t || 0) * 1000 + 1e-6); return `${pad(Math.floor(ms / 60000), 2)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`; },
@@ -212,7 +216,7 @@ async function showLoading(on, char, skin) {
 }
 
 // ------------------------------------------------------------------ scenes / states
-let state = 'boot', race = null, raceScene = null, game = null, paused = false, resultsT = 0, finished = false, frogDone = false, fpMusic = 0;
+let state = 'boot', race = null, raceCam = null, raceScene = null, game = null, paused = false, resultsT = 0, finished = false, frogDone = false, fpMusic = 0;
 
 function availableChars() { return Object.keys(UI.data.Characters).filter((c) => !LOCKED[c] || save.unlocks[LOCKED[c]]); }
 function randomVehicle(c, mode) {
@@ -288,7 +292,7 @@ async function runCircuit() {
   });
   window.__race = race;
   hud.begin(race, { mode: g.mode, circuit: ck, scene, laps: g.laps, camera });
-  race.updateCamera(camera, 0.016, camera.aspect);
+  raceCam = new RaceCamera(camera, race, { fov: save.fov });
   showLoading(false); setTouch(true);
   state = 'race';
   playMusic(CIRCUIT_MUSIC[scene]);
@@ -296,6 +300,7 @@ async function runCircuit() {
 }
 
 function disposeRace() {
+  if (raceCam) { raceCam.dispose(); raceCam = null; }
   if (race) { race.dispose(); race = null; }
   if (raceScene) { raceScene.traverse((o) => { if (o.isMesh && o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); raceScene = null; }
   raceFx = null;
@@ -330,7 +335,7 @@ function updateRace(dt) {
   if (inp.item && race.state !== 'countdown' && !P.finished) race.useItem(P, inp.behind || input.down('down'));
   race.update(dt, inp);
   raceEvents();
-  race.updateCamera(camera, dt, camera.aspect, inp.behind);
+  raceCam.update(dt, { behind: inp.behind, view: inp.view });
   if (raceFx) raceFx.update(dt, camera);
   hud.update(dt);
   audio.updateEngine(clamp(Math.abs(P.speed) / (P.vmax || 40), 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
@@ -365,7 +370,7 @@ function raceEvents() {
       case 'land': if (e.kart === P) audio.sfx('sfx_land', { vol: 0.8 }); break;
       case 'boost': if (e.kart === P) audio.sfx('sfx_boost', { vol: 0.8 }); break;
       case 'splash': case 'fall': if (e.kart === P) audio.sfx('sfx_freeze', { vol: 0.7 }); break;
-      case 'playerfinish': finished = true; resultsT = RESULTS_DELAY; break;
+      case 'playerfinish': finished = true; resultsT = RESULTS_DELAY; raceCam.end(); break;
       default: break;
     }
   }
@@ -399,7 +404,7 @@ function showRaceResults() {
   playMusic('Results');
 }
 function updateResults(dt) {
-  if (race) { race.update(dt, { steer: 0, accel: 0, brake: 0, drift: false }); race.updateCamera(camera, dt, camera.aspect); renderRace(); }
+  if (race) { race.update(dt, { steer: 0, accel: 0, brake: 0, drift: false }); raceCam.update(dt); renderRace(); }
   if (hud.updateResults(dt, input) !== 'next') return;
   hud.hideResults();
   const g = game;

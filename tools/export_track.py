@@ -41,6 +41,22 @@ def material_linear(c):
     return [round(x, 4) for x in v] if max(v) > 1.0 else [round(unity_linear(x), 4) for x in v]
 
 
+def capsule_world(M, d):
+    """A CapsuleCollider in three.js coordinates: [x0, y0, z0, x1, y1, z1, radius], the end points of its core segment.
+    Like PhysX, the radius scales with the larger of the two other axes' scales and the height with its own axis's."""
+    axis = int(d['m_Direction'])
+    cols = [M[:3, i] for i in range(3)]
+    sc_ = [float(np.linalg.norm(c)) for c in cols]
+    r = float(d['m_Radius']) * max(sc_[i] for i in range(3) if i != axis)
+    half = max(0.0, float(d['m_Height']) * sc_[axis] / 2 - r)
+    c = d['m_Center']
+    ctr = (M @ np.array([c['x'], c['y'], c['z'], 1.0]))[:3]
+    a = cols[axis] / max(sc_[axis], 1e-9)
+    p0, p1 = ctr - a * half, ctr + a * half
+    p0[0] *= -1; p1[0] *= -1
+    return [round(float(v), 3) for v in (*p0, *p1)] + [round(r, 3)]
+
+
 def builtin_mesh(kind):
     """vertices (n,3), normals, uv, tris -> in unity space"""
     if kind == 'cube':
@@ -448,7 +464,7 @@ class Exporter:
                 'lmsets': self.lmsets, 'castsets': self.castsets, 'lightmaps': lms, 'lmScale': LM_K,
                 'inst': {'n': inst_n, 'mesh': im_off, 'set': is_off, 'mat': mat_off, 'lmst': lmst_off, 'probe': ip_off},
                 'probes': self.probes_out(),
-                'collision': {'n': int(len(coll['tag'])), 'tri': ctri_off, 'tag': ctag_off},
+                'collision': {'n': int(len(coll['tag'])), 'tri': ctri_off, 'tag': ctag_off, 'cam': coll['cam'], 'caps': coll['caps']},
                 'gameplay': gp}
         with open(self.out + '/track.json', 'w') as f: json.dump(info, f, separators=(',', ':'))
         import gzip
@@ -585,16 +601,22 @@ class Exporter:
 
     # ---------- collision ----------
     def collision(self):
+        """The circuit's solid colliders: mesh and box colliders as triangles (tag bit0 off-road, bit3 invisible wall),
+        capsule colliders as capsules. `cam` lists the triangle ranges on layer 9, the layer the race camera's
+        SphereCast collides with (PlayerCamera._masks); a capsule's last value is 1 when it is on that layer."""
         sc = self.sc; sf = self.sf
-        tris = []; tags = []
+        tris = []; tags = []; cam = []; caps = []; ntri = 0
         for pid, o in sf.objects.items():
-            if o.type.name not in ('MeshCollider', 'BoxCollider'): continue
+            if o.type.name not in ('MeshCollider', 'BoxCollider', 'CapsuleCollider'): continue
             d = o.read_typetree()
             if d['m_IsTrigger'] or not d['m_Enabled']: continue
             gpid = d['m_GameObject']['m_PathID']
             g = sc.go[gpid]
             if not sc.active_in_hierarchy(gpid): continue
             M = sc.go_world(gpid)
+            if o.type.name == 'CapsuleCollider':
+                caps.append(capsule_world(M, d) + [1 if g['layer'] == 9 else 0])
+                continue
             tag = 0
             pm = sc.pptr(d['m_Material']) if d['m_Material']['m_PathID'] else None
             if pm is not None:
@@ -625,9 +647,13 @@ class Exporter:
             tri = w[tt].astype(np.float32)  # (nt,3,3)
             # skip tiny degenerate
             tris.append(tri); tags.append(np.full(len(tri), tag + (8 if g['layer'] == 8 else 0), np.uint8))
+            if g['layer'] == 9:
+                if cam and cam[-1][0] + cam[-1][1] == ntri: cam[-1][1] += len(tri)
+                else: cam.append([ntri, len(tri)])
+            ntri += len(tri)
         tri = np.concatenate(tris) if tris else np.zeros((0, 3, 3), np.float32)
         tag = np.concatenate(tags) if tags else np.zeros(0, np.uint8)
-        return {'tri': tri.reshape(-1), 'tag': tag}
+        return {'tri': tri.reshape(-1), 'tag': tag, 'cam': cam, 'caps': caps}
 
     # ---------- gameplay ----------
     def tf_out(self, gpid):

@@ -3,7 +3,7 @@
 @font-face { font-family: 'Liberation Sans'; src: url(../assets/fonts/LiberationSans-Regular.ttf) format('truetype'); font-display: swap; }
 
 /* uGUI canvases rendered by js/ui.js */
-.uic { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.uic { position: fixed; inset: 0; pointer-events: none; overflow: hidden; overflow: clip; }
 .uii { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .un { position: absolute; box-sizing: border-box; }
 .ug { position: absolute; inset: 0; pointer-events: none; box-sizing: border-box; }

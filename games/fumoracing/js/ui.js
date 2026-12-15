@@ -155,11 +155,21 @@ export class Node {
     const horiz = L.dir === 'h';
     const ctrlMain = horiz ? L.cw : L.ch, ctrlCross = horiz ? L.ch : L.cw, expMain = horiz ? L.ew : L.eh, expCross = horiz ? L.eh : L.ew;
     const main = horiz ? 'width' : 'height', cross = horiz ? 'height' : 'width';
-    st[main] = ctrlMain ? (this.t ? 'max-content' : '0px') : `${num(horiz ? sx : sy)}px`;
-    if (ctrlMain && expMain) st.flex = '1 1 0';
-    st[cross] = ctrlCross ? (expCross ? '100%' : (this.t ? 'max-content' : '0px')) : `${num(horiz ? sy : sx)}px`;
+    // a controlled child is its preferred size: the text's, an Image's (see imagePref) or none; across the group
+    // that is clamped to the group's inner size (LayoutGroup: Clamp(inner, min, flexible > 0 ? inner : preferred))
+    const pref = this.t ? null : this.imagePref(), pMain = pref ? pref[horiz ? 0 : 1] : 0, pCross = pref ? pref[horiz ? 1 : 0] : 0;
+    st[main] = ctrlMain ? (this.t ? 'max-content' : `${num(pMain)}px`) : `${num(horiz ? sx : sy)}px`;
+    if (ctrlMain && expMain) st.flex = `1 1 ${num(pMain)}px`;
+    st[cross] = ctrlCross ? (expCross ? '100%' : (this.t ? 'max-content' : pCross ? `min(100%, ${num(pCross)}px)` : '0px')) : `${num(horiz ? sy : sx)}px`;
     if (this.t && ctrlMain) this.el.classList.add(horiz ? 'fitw' : 'fith');
     this.applyTransform();
+  }
+  // an enabled Image is an ILayoutElement: preferred size = the sprite's size (Simple, Filled) or its borders (Sliced,
+  // Tiled) over pixelsPerUnit (sprite ppu / the canvas' reference 100, times the multiplier); min 0, no flexible
+  imagePref() {
+    const im = this.img, m = im && im.s && SPR[im.s]; if (!m) return null;
+    const ppu = (m[6] || 100) / 100 * (im.ppum || 1);
+    return im.t === 1 || im.t === 2 ? [(m[2] + m[4]) / ppu, (m[3] + m[5]) / ppu] : [m[0] / ppu, m[1] / ppu];
   }
   applyLayoutGroup() {
     const L = this.d.lay, st = this.el.style;
@@ -495,6 +505,83 @@ addEventListener('resize', () => { for (const c of Canvas.all) c.resize(); });
 export async function loadCanvas(name, opts) {
   const r = await fetch(`${BASE}${name}.json`); if (!r.ok) throw new Error(name + '.json ' + r.status);
   return new Canvas(await r.json(), opts);
+}
+
+// --------------------------------------------------------------------------- ScrollRect + SnappyScrollbar
+// A vertical, Clamped ScrollRect without inertia whose scrollbar is AutoHideAndExpandViewport: the ScrollRect drives
+// the viewport to fill the scroll view, less the bar's width and spacing while the content is taller than the view,
+// and hides the bar otherwise (the menu's options panels store that driven viewport as 0 x 0). The content is as
+// tall as its layout group's rows (ContentSizeFitter, preferred size). Selecting an element
+// (UIFRSelectable.OnSelect -> SnappyScrollbar.SetValueOnElement) moves the bar a step at a time while the element
+// is wholly above or below the SnappyScrollbar's _rect: value +- 1/steps, rounded to whole steps of 1/(steps - 1),
+// steps = active rows - _maxElementsOnScreen + 1. The wheel moves the content m_ScrollSensitivity units a line
+// (the Input System's UI module counts 20 pixels a line and Windows 120 a notch), and dragging moves it with
+// the pointer.
+export class ScrollView {
+  constructor(sv) {
+    const sr = sv.script('ScrollRect') || {};
+    this.sv = sv; this.vp = sv.$('Viewport'); this.content = this.vp.$('Content');
+    this.bar = sv.find('Scrollbar Vertical'); this.handle = this.bar && this.bar.find('Handle');
+    const sn = (this.bar && this.bar.script('SnappyScrollbar')) || {};
+    this.maxOn = sn._maxElementsOnScreen || 0; this.sens = sr.m_ScrollSensitivity ?? 1; this.gap = sr.m_VerticalScrollbarSpacing ?? 0;
+    const name = (sn._rect || '').slice(1); let r = sv; while (r && name && r.name !== name) r = r.parent; this.rect = r || sv;
+    const sb = (this.bar && this.bar.script('Scrollbar')) || {}; this.value = sb.m_Value ?? 1;
+    this.viewH = 0; this.contentH = 0; this.need = false;
+    // wheel and drag
+    const el = this.vp.el; el.style.pointerEvents = 'auto';
+    el.addEventListener('wheel', (e) => {
+      if (!this.need) return; e.preventDefault();
+      const notches = e.deltaMode === 1 ? e.deltaY / 3 : e.deltaMode === 2 ? Math.sign(e.deltaY) : e.deltaY / 100;
+      this.setOffset(this.offset + notches * 6 * this.sens);
+    }, { passive: false });
+    let drag = null;
+    el.addEventListener('pointerdown', (e) => { this.dragged = false; if (this.need && e.button === 0) drag = { id: e.pointerId, y: e.clientY, o: this.offset, on: false }; });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dy = e.clientY - drag.y;
+      if (!drag.on) { if (Math.abs(dy) < 10) return; drag.on = this.dragged = true; el.setPointerCapture(e.pointerId); } // EventSystem drag threshold
+      this.setOffset(drag.o - dy / (this.sv.cv.scale || 1));
+    });
+    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, (e) => { if (drag && e.pointerId === drag.id) drag = null; });
+    // a drag is not a click on the row it started on
+    el.addEventListener('click', (e) => { if (this.dragged) { this.dragged = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+  get range() { return Math.max(0, this.contentH - this.viewH); }
+  get offset() { return (1 - this.value) * this.range; }
+  /** lays the view out again (call it once the scroll view is shown) */
+  refresh() {
+    const L = this.content.d.lay || { pad: [0, 0, 0, 0], sp: 0 }, rows = this.content.kids.filter((k) => k.active);
+    this.contentH = L.pad[2] + L.pad[3] + rows.reduce((h, k) => h + k.r[7], 0) + L.sp * Math.max(0, rows.length - 1);
+    this.content.setSize(this.content.r[6], this.contentH);
+    this.viewH = this.sv.el.offsetHeight;
+    this.need = this.contentH > this.viewH + 0.01;
+    if (this.bar) this.bar.setActive(this.need);
+    const v = this.vp.r; v[0] = v[1] = v[4] = v[5] = 0; v[2] = v[3] = 1; v[7] = 0;
+    v[6] = this.need && this.bar ? -(this.bar.r[6] + this.gap) : 0; this.vp.place();
+    this.setValue(this.need ? this.value : 1);
+  }
+  setOffset(o) { const R = this.range; this.setValue(R ? 1 - Math.max(0, Math.min(R, o)) / R : 1); }
+  setValue(v) {
+    this.value = Math.max(0, Math.min(1, v));
+    this.content.setPos(this.content.r[4], this.offset);
+    if (this.handle) {
+      const size = this.contentH ? Math.max(0, Math.min(1, this.viewH / this.contentH)) : 1, lo = this.value * (1 - size);
+      const h = this.handle.r; h[0] = 0; h[2] = 1; h[1] = lo; h[3] = lo + size; this.handle.place();
+    }
+  }
+  steps() { return this.content.kids.filter((k) => k.active).length - this.maxOn + 1; }
+  snap(v) { const n = this.steps() - 1; if (n <= 0) return; this.setValue(Math.round(n * Math.max(0, Math.min(1, v))) / n); }
+  /** SnappyScrollbar.SetValueOnElement */
+  select(node) {
+    if (!this.need) return;
+    for (let guard = 0; guard < 64; guard++) {
+      const rc = this.rect.rect(), ec = node.rect(), v0 = this.value; let moved = false;
+      if (ec.bottom <= rc.top + 1) { this.snap(this.value + 1 / this.steps()); moved = true; }
+      const pivot = () => { const q = node.rect(); return q.top + (1 - node.r[9]) * q.height; };
+      if (pivot() >= rc.bottom - 1) { if (moved) return; this.snap(this.value - 1 / this.steps()); moved = true; }
+      if (pivot() === rc.top || Math.abs(ec.top - rc.top) < 1e-3 || !moved || this.value === v0) return;
+    }
+  }
 }
 
 // --------------------------------------------------------------------------- tweens (DOTween-like)

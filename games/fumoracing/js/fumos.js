@@ -1,6 +1,6 @@
 // Character (fumo), skin and vehicle models exported by tools/export_fumos.py, loaded on demand.
-// A racer is assembled like the original's RacerModel: the vehicle prefab at the origin and the
-// character prefab on top of it at the vehicle's seat height (VehicleData._height).
+// A racer is assembled like the original's RacerModel.Init (and FakePlayerModelSpawner / PlayerBoxUI, which do
+// the same): the character prefab and the vehicle prefab both at (0, VehicleData._height, 0) from the racer's origin.
 import * as THREE from '../assets/vendor/three.module.min.js';
 
 const BASE = 'assets/fumos/';
@@ -182,7 +182,7 @@ export const Fumos = {
     const colors = sd && sd._vehicleColorsOverride ? sd._vehicleColors : cd._vehicleColors;
     const [f, v] = await Promise.all([Fumos.fumo(Fumos.modelName(char, skin), lod), Fumos.vehicle(vehicle, colors)]);
     const group = new THREE.Group();
-    group.add(v); f.position.y = vd ? vd._height : 0; f.name = 'fumo'; group.add(f);
+    v.position.y = f.position.y = vd ? vd._height : 0; f.name = 'fumo'; group.add(v); group.add(f);
     return { group, fumo: f, vehicle: v, wheels: v.userData.wheels, steer: v.userData.steer };
   },
   /** spin the wheels by `roll` radians and turn the front wheels / steering wheel by `steer` (-1..1) */

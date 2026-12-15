@@ -318,7 +318,7 @@ function applySnowy(mat, L, texs) {
 }
 
 /**
- * @returns {{group:THREE.Group, info:object, collision:{tri:Float32Array, tag:Uint8Array}, gameplay:object}}
+ * @returns {{group:THREE.Group, info:object, collision:{tri:Float32Array, tag:Uint8Array, cam:number[][], caps:number[][]}, gameplay:object}}
  */
 export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}) {
   const info = await (await fetch(`${base}/track.json`)).json();
@@ -557,7 +557,7 @@ export async function loadTrack(base, { renderer, onProgress, quality = 1 } = {}
   onProgress?.(0.95);
 
   const cn = info.collision.n;
-  const collision = { n: cn, tri: new Float32Array(buf, info.collision.tri, cn * 9), tag: new Uint8Array(buf, info.collision.tag, cn) };
+  const collision = { n: cn, tri: new Float32Array(buf, info.collision.tri, cn * 9), tag: new Uint8Array(buf, info.collision.tag, cn), cam: info.collision.cam, caps: info.collision.caps };
   onProgress?.(1);
   const probes = P && P.cells ? probeSampler(buf, P) : null;
   return { group, info, collision, gameplay: info.gameplay, drawCalls, probes };

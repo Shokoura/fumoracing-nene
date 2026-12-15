@@ -1,10 +1,23 @@
-// Main menu scene (menu2): MainMenu, RaceMenu, Options (Audio / Language), Extras (Credits, Music Room),
+// Main menu scene (menu2): MainMenu, RaceMenu, Options (Video / Audio / Language), Extras (Credits, Music Room),
 // driven by the original canvas (assets/ui/menu.json) and its Button / MenuUIButton / MenuUISelector data.
-import { UI, loadCanvas, tween, Ease } from './ui.js';
-import { Page, tapPrompts } from './nav.js';
+import { UI, loadCanvas, tween, Ease, ScrollView } from './ui.js';
+import { Page, tapPrompts, sfxName } from './nav.js';
 import { mouseHover } from './input.js';
 
 const TRANSITION = 1.0; // MainToRaceTransition / MainOptionsTransition._duration
+
+// the display's refresh rate for the Resolution row: the median of the first frames' intervals, to the nearest
+// common rate
+let hz = 0;
+const refreshRate = () => hz || 60;
+{
+  const t = []; const f = (now) => {
+    t.push(now); if (t.length < 41) { requestAnimationFrame(f); return; }
+    const d = t.slice(1).map((x, i) => x - t[i]).sort((a, b) => a - b)[20], r = 1000 / d;
+    hz = [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 170, 180, 200, 240, 360].reduce((a, b) => (Math.abs(b - r) < Math.abs(a - r) ? b : a));
+  };
+  requestAnimationFrame(f);
+}
 
 export class Menu {
   constructor(app) { this.app = app; this.cv = null; this.page = null; this.quit = { t: 0, on: false }; }
@@ -137,11 +150,12 @@ export class Menu {
     });
   }
 
-  // ------------------------------------------------------------------ options panels (Audio, Language; Video shows the original list)
+  // ------------------------------------------------------------------ options panels (Audio, Language, Video's Field of View; the other
+  // Video rows show their values without effect), each a scroll view (ScrollRect + SnappyScrollbar, see ui.js)
   buildPanels() {
-    const app = this.app; this.rows = {};
+    const app = this.app; this.rows = {}; this.scrolls = {};
     for (const [btn, panel] of Object.entries(this.panels)) {
-      const content = panel.$('Content');
+      const content = panel.$('Content'); this.scrolls[btn] = new ScrollView(panel.$('Scroll View'));
       const rows = content.kids.filter((k) => k.script('UIFRSelectable'));
       const items = rows.map((row) => this.makeRow(row));
       this.rows[btn] = items;
@@ -149,7 +163,7 @@ export class Menu {
       for (const [i, it] of items.entries()) {
         it.row.el.style.pointerEvents = 'auto';
         it.row.el.addEventListener('pointerenter', (e) => { if (mouseHover(e) && this.panel && this.panel.items === items) this.selRow(i); });
-        it.row.el.addEventListener('click', (e) => { e.stopPropagation(); if (!this.panel || this.panel.items !== items) return; this.selRow(i); const r = it.row.rect(); it.change(e.clientX > r.left + r.width * 0.75 ? 1 : e.clientX > r.left + r.width / 2 ? -1 : 0); });
+        it.row.el.addEventListener('click', (e) => { e.stopPropagation(); if (!this.panel || this.panel.items !== items) return; this.selRow(i); if (it.kind === 'slider') return; const r = it.row.rect(); it.change(e.clientX > r.left + r.width * 0.75 ? 1 : e.clientX > r.left + r.width / 2 ? -1 : 0); });
       }
     }
   }
@@ -157,27 +171,60 @@ export class Menu {
     const app = this.app, sc = row.script('UIFRSelectable');
     const img = row.find((sc._image || '@Name').slice(1)); const base = img && img.img ? img.img.s : null;
     const it = { row, img, base, change: () => {} };
-    const vs = row.script('VolumeSlider') || row.script('GroupVolumeOption');
-    if (vs) {
-      const key = row.name.replace(/VolumeSlider$/, '').toLowerCase(); // master, sfx, ambient, music, ui, engine, item, explosion
+    const vs = row.script('VolumeSlider') || row.script('GroupVolumeOption'), fov = row.script('FOVSliderOption');
+    const sl = row.find('Slider'), us = sl && sl.script('Slider');
+    if ((vs || fov) && us) {
+      // a Unity Slider (whole numbers) driven by SliderNavigationUI: one _increment per press, repeated after
+      // _repeatDelay every _repeatRate while held, with the _move sound at each step
+      let get, set;
+      if (vs) {
+        const key = row.name.replace(/VolumeSlider$/, '').toLowerCase(); // master, sfx, ambient, music, ui, engine, item, explosion
+        get = () => Math.round(app.volume(key) * 100); set = (v) => app.setVolume(key, v / 100);
+      } else { get = () => app.fov(); set = (v) => app.setFov(v); }
+      const nav = row.script('SliderNavigationUI') || {};
       const handle = row.find('Handle'), val = row.find('SliderValue'), area = row.find('Handle Slide Area');
-      const show = () => { const v = app.volume(key); val.setText(String(Math.round(v * 100))); handle.r[0] = handle.r[2] = v; handle.place(); };
-      it.change = (d) => { if (!d) return; app.setVolume(key, Math.max(0, Math.min(1, Math.round((app.volume(key) + d * 0.05) * 100) / 100))); show(); app.sfx('sfx_menu_move'); };
+      Object.assign(it, { kind: 'slider', min: us.m_MinValue, max: us.m_MaxValue, inc: nav._increment || 1, delay: nav._repeatDelay ?? 0.3, rate: nav._repeatRate ?? 0.04, sound: sfxName(nav._move | 0) });
+      const show = () => { const v = get(); val.setText(String(v)); handle.r[0] = handle.r[2] = (v - it.min) / (it.max - it.min); handle.place(); };
+      const put = (v) => { v = Math.max(it.min, Math.min(it.max, Math.round(v))); if (v !== get()) { set(v); show(); } };
+      it.change = (d) => { if (!d) return; put(get() + d * it.inc); app.sfx(it.sound); };
       it.show = show; show();
-      if (area) area.el.style.pointerEvents = 'auto';
+      // pressing or dragging on the slider sets the value there
+      if (area) {
+        sl.el.style.pointerEvents = 'auto'; sl.el.style.touchAction = 'none';
+        const setX = (x) => { const r = area.rect(); put(it.min + Math.max(0, Math.min(1, (x - r.left) / (r.width || 1))) * (it.max - it.min)); };
+        sl.el.addEventListener('pointerdown', (e) => { if (!this.panel || !this.panel.items.includes(it)) return; e.stopPropagation(); sl.el.setPointerCapture(e.pointerId); this.selRow(this.panel.items.indexOf(it), true); it.drag = true; setX(e.clientX); });
+        sl.el.addEventListener('pointermove', (e) => { if (it.drag) setX(e.clientX); });
+        for (const ev of ['pointerup', 'pointercancel']) sl.el.addEventListener(ev, () => { it.drag = false; });
+        sl.el.addEventListener('click', (e) => e.stopPropagation());
+      }
     } else if (row.name === 'Language') {
       const label = row.find('Label'); const langs = [['en', 'English'], ['es', 'Español']];
       const show = () => label.setText((langs.find((l) => l[0] === UI.lang) || langs[0])[1]);
       it.change = (d) => { const i = langs.findIndex((l) => l[0] === UI.lang); const n = langs[(i + (d || 1) + langs.length) % langs.length]; app.setLang(n[0]); show(); app.sfx('sfx_menu_move'); };
       it.show = show; show();
+    } else {
+      // the other Video rows show what the original's dropdowns show: the option at the stored value, translated
+      // by TMPDropdownLocalizator; Mode is the screen's state (FullscreenDropdown) and Resolution the screen's
+      // (ResolutionDropdown: Resolution.ToString of Screen.currentResolution, the refresh rate timed here)
+      const dd = row.find('Dropdown'), ds = dd && dd.script('TMP_DropdownWithEvents'), label = dd && dd.find('Label');
+      if (ds && label) {
+        const opts = ((ds.m_Options || {}).m_Options || []).map((o) => o.m_Text);
+        if (row.script('ResolutionDropdown')) {
+          const res = () => `${Math.round(screen.width * devicePixelRatio)} x ${Math.round(screen.height * devicePixelRatio)} @ ${refreshRate()}Hz`;
+          it.show = () => label.setText(res());
+        } else if (row.script('FullscreenDropdown')) it.show = () => label.setTr(opts[document.fullscreenElement ? 0 : 1] || opts[0]);
+        else it.show = () => label.setTr(opts[ds.m_Value || 0]);
+        it.show();
+      }
     }
     return it;
   }
   openPanel(btn) {
-    const panel = this.panels[btn], items = this.rows[btn];
+    const panel = this.panels[btn], items = this.rows[btn], sv = this.scrolls[btn];
     this.setPage(null); this.options.setActive(false); panel.setActive(true);
     for (const it of items) it.show && it.show();
-    this.panel = { btn, panel, items, i: -1 }; this.selRow(0, true);
+    sv.refresh();
+    this.panel = { btn, panel, items, sv, i: -1 }; this.selRow(0, true);
     this.app.input.consume();
   }
   closePanel() {
@@ -189,8 +236,7 @@ export class Menu {
     if (p.i === i) return;
     const prev = p.items[p.i]; if (prev && prev.img) prev.img.setSprite(prev.base);
     p.i = i; const it = p.items[i]; if (it.img) it.img.setSprite('ElementSelected');
-    const r = it.row.rect(), vp = p.panel.find('Viewport').rect();
-    if (r.bottom > vp.bottom || r.top < vp.top) it.row.el.scrollIntoView({ block: 'nearest' });
+    p.sv.select(it.row); // UIFRSelectable.OnSelect -> SnappyScrollbar.SetValueOnElement
     if (!silent) this.app.sfx('sfx_menu_move');
   }
 
@@ -238,10 +284,16 @@ export class Menu {
       return;
     }
     if (this.panel) {
-      const p = this.panel;
+      const p = this.panel, it = p.items[p.i];
+      if (it && it.kind === 'slider') {
+        const d = (input.down('right') ? 1 : 0) - (input.down('left') ? 1 : 0);
+        if (!d) it.rep = null;
+        else if (!it.rep || it.rep.d !== d) { it.rep = { d, t: it.delay }; it.change(d); }
+        else { it.rep.t -= dt; while (it.rep.t <= 0) { it.rep.t += it.rate; it.change(d); } }
+      }
       if (input.hit('up')) this.selRow(p.i - 1); else if (input.hit('down')) this.selRow(p.i + 1);
-      else if (input.hit('left')) p.items[p.i].change(-1); else if (input.hit('right')) p.items[p.i].change(1);
-      else if (input.hit('ok')) p.items[p.i].change(1);
+      else if (it && it.kind !== 'slider' && input.hit('left')) it.change(-1); else if (it && it.kind !== 'slider' && input.hit('right')) it.change(1);
+      else if (it && it.kind !== 'slider' && input.hit('ok')) it.change(1);
       else if (input.hit('cancel')) { app.sfx('sfx_menu_back'); this.closePanel(); }
       return;
     }

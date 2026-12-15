@@ -14,6 +14,8 @@ export const T = {
   gravity: 34,
   radius: 0.8,
   bodyLift: 0.55,    // collision sphere centre above the feet
+  stepOffset: 0.5,   // PlayerKart's CharacterController: obstacles lower than this are stepped over
+  originLift: 0.2,   // ...and its capsule (centre 0.8, height 2, radius 0.8) holds the kart's origin this far above the ground
   boostMul: 1.32,
   driftLevels: [0.85, 1.8, 2.9],
   driftBoost: [0.55, 1.05, 1.6],
@@ -51,7 +53,7 @@ export class Kart {
     this.wp = 0; this.progress = 0; this.rank = 1; this.wrongWay = 0;
     this.lastCp = -1; this.respawnPoint = new THREE.Vector3(); this.respawnYaw = 0;
     this.bump = 0; this.events = [];
-    this.steerVis = 0; this.roll = 0; this.hop = 0;
+    this.steerVis = 0; this.roll = 0; this.hop = 0; this.turn = 0;
     this.lastPos = new THREE.Vector3();
     this.applyStats(null, null);
   }
@@ -68,12 +70,38 @@ export class Kart {
     this.coastMul = c.friction ?? 1;
     this.steerMul = c.steering ?? 1;
     this.gravMul = c.gravity ?? 1;
+    // VehicleCharacter's turn values (VehicleStats; _turnLowMult is the PlayerKart prefab's): they drive `turn` below
+    this.ts = { force: (s && s._turnForce) ?? 90, low: 0.5, max: (s && s._turnMax) ?? 25, friction: (s && s._turnFriction) ?? 110, auto: (s && s._driftAutoIntensity) ?? 90, gain: (s && s._driftSteerGain) ?? 0 };
+  }
+
+  /**
+   * VehicleCharacter._currentTurn (degrees, + = right), updated as the original's Update does: it falls back towards 0
+   * at _turnFriction when not steering (or steering against it), a drift pushes it at _driftAutoIntensity, and
+   * steering adds _turnForce up to |wishTurn| * (_turnMax + slow-speed extra + drift gain). Here only the race camera
+   * reads it (its drift swing); the kart's own steering is this port's model.
+   */
+  updateTurn(dt, wish) {
+    const ts = this.ts, kmh = this.speed * 3.6;
+    const driftX = this.drift.on ? -this.drift.dir : 0;          // _driftXDir: +1 drifting to the right
+    const delta = wish * (this.speed < -0.5 ? -1 : 1) * ts.force * dt;
+    const low = ts.low * ts.max * (1 - clamp(kmh / 15, 0, 1));
+    let ct = this.turn;
+    if (wish === 0 || Math.abs(ct) > Math.abs(ct + delta)) {
+      const f = ts.friction * dt;
+      ct = f >= Math.abs(ct) ? 0 : ct - Math.sign(ct) * f;
+    }
+    ct += ts.auto * dt * driftX;
+    const lim = clamp(Math.abs(wish), 0, 1) * (ts.max + low + Math.abs(driftX) * ts.gain);
+    const grows = Math.abs(ct + delta) - Math.abs(ct) > 0;
+    if (lim > Math.abs(ct + delta)) ct += delta;
+    if (grows && Math.abs(ct) > lim) ct = (ct >= 0 ? 1 : -1) * lim;
+    this.turn = ct;
   }
 
   place(p, yaw) {
     this.pos.copy(p); this.lastPos.copy(p); this.vel.set(0, 0, 0); this.yaw = yaw; this.speed = 0; this.lat = 0; this.grounded = false;
     this.up.set(0, 1, 0); this.normal.set(0, 1, 0);
-    this.drift.on = false; this.drift.t = 0; this.drift.level = 0; this.boost = 0; this.spin = 0; this.star = 0; this.fallT = 0; this.hop = 0;
+    this.drift.on = false; this.drift.t = 0; this.drift.level = 0; this.boost = 0; this.spin = 0; this.star = 0; this.fallT = 0; this.hop = 0; this.turn = 0;
     this.respawnPoint.copy(p); this.respawnYaw = yaw;
   }
 
@@ -216,12 +244,14 @@ export class Kart {
       this.normal.lerp(UP, Math.min(1, 3 * dt)).normalize();
     }
 
+    this.updateTurn(dt, spinning ? 0 : inp.steer || 0);
+
     // ---------- move ----------
     this.pos.addScaledVector(this.vel, dt);
 
     // ---------- walls ----------
     _c.copy(this.pos); _c.y += T.bodyLift;
-    if (world.wall(_c, T.radius, _n, this.pos.y + 0.6)) {
+    if (world.wall(_c, T.radius, _n, this.pos.y + T.stepOffset)) {
       this.pos.x = _c.x; this.pos.z = _c.z; this.pos.y = Math.max(this.pos.y, _c.y - T.bodyLift);
       const vn = this.vel.x * _n.x + this.vel.z * _n.z;      // <0 when driving into the wall
       if (vn < 0) {

@@ -9,7 +9,7 @@
 // Only player 1 can play here: the other boxes show "Join" (or the blocked bar in Time Trials) like the
 // original does when no other controller is connected.
 import * as THREE from '../assets/vendor/three.module.min.js';
-import { UI, loadCanvas } from './ui.js';
+import { UI, loadCanvas, ScrollView } from './ui.js';
 import { Page, tapPrompts, sfxName } from './nav.js';
 import { Fumos } from './fumos.js';
 import { LIGHT_K, lightColor } from './env.js';
@@ -265,7 +265,7 @@ export class Selection {
   // ================================================================== custom race (CustomizationBehaviour)
   loadCustom() {
     const app = this.app, cu = this.cu = this.cv.$('Customization');
-    this.rows = [];
+    this.rows = []; this.custSv = new ScrollView(cu.$('OptionsBox').$('Scroll View'));
     for (const row of cu.$('OptionsBox').$('Content').kids) {
       const sel = row.script('UIFRSelectable'); if (!sel || !row.active) continue; // category rows are not selectable
       const img = row.find(ref(sel._image) || 'Name');
@@ -301,7 +301,7 @@ export class Selection {
       if (c[it.key] == null && it.kind !== 'button') c[it.key] = it.laps ? (this.gm._defaultLaps || 5) : it.def;
       this.showRow(it);
     }
-    this.closeList();
+    this.closeList(); this.custSv.refresh();
     for (const it of this.rows) if (it.img) it.img.setSprite(it.base);
     this.ri = -1; this.selRow(0, true); // CustomizationBehaviour._selectedGO: Continue
   }
@@ -320,6 +320,7 @@ export class Selection {
     if (i < 0 || i >= this.rows.length || i === this.ri) return;
     const prev = this.rows[this.ri]; if (prev) { prev.rep = null; if (prev.img) prev.img.setSprite(prev.base); }
     this.ri = i; const it = this.rows[i]; if (it.img) it.img.setSprite(it.hi);
+    this.custSv.select(it.row); // UIFRSelectable.OnSelect -> SnappyScrollbar.SetValueOnElement
     if (!silent) this.app.sfx(sfxName(it.sounds._select));
   }
   submitRow(it) {

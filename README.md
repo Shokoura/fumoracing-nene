@@ -30,7 +30,10 @@ Screens were checked side by side against screenshots of the original exe.
 * 4 circuits (Forest of Magic, Youkai Mountain, Purplefield, Winter Misty Lake) and the Moriya Cup.
 * Quick Race, Grand Prix, Custom Race and Time Trials (records are saved). The selection screens show the
   P2-P4 "Join" boxes as in the original, but only one player can play.
-* Options (audio volumes, language: English / Español) and Extras (Credits, Music Room).
+* Options (Video, Audio volumes, Language: English / Español) and Extras (Credits, Music Room).
+* The race camera is the original's (PlayerCamera): it follows the kart's heading and the slope, pulls back with
+  speed, swings out in drifts, moves in when a wall is behind the kart, and orbits to the front at the finish.
+  V switches to the first-person view and Left Ctrl looks behind. Its field of view is the Video option's.
 * Online is greyed out in the menu, as in 0.2.1.
 
 ## Install
@@ -53,6 +56,7 @@ The keyboard and gamepad bindings are the original's. The touch controls are the
 | Jump (hold to drift) | C | LB / RB | C button |
 | Use item | Space | X / Y | Space button |
 | Look behind | Left Ctrl | – | – |
+| Change camera (first person) | V | Back / View | – |
 | Pause | Esc | Start | Esc button |
 
 On phones the game asks to be turned sideways, the race pauses when the tab is hidden, and the first tap
@@ -68,7 +72,9 @@ Known approximations and gaps:
 
 * The kart physics and the AI drivers are re-implementations (the original uses PhysX rigidbodies and
   compiled code). They use the original's numbers (KartStats, VehicleData, the item table), but the handling is
-  close, not identical.
+  close, not identical. The karts collide with the circuits' mesh and capsule colliders (tree trunks, lamps,
+  rocks, signs) and step over anything lower than the step offset of the original's CharacterController (0.5 m).
+  The steering value the camera reads follows the decompiled VehicleCharacter code.
 * Rendering is three.js, not Unity's deferred renderer. The circuits use the original's baked lighting, a real-time
   sun shadow set up like the original's default quality level ("Medium": 75 m, one cascade), the sun intensity in
   gamma space as the original's graphics settings have it, and the race camera's bloom and per-circuit HDR colour
@@ -89,7 +95,11 @@ Known approximations and gaps:
 * Custom Race's "UFO" item type plays like Default. The Grand Prix extra items for players with few points
   are not ported.
 * The Music Room plays the in-game versions of the tracks.
-* The V key (change camera) does nothing.
+* Of the Video options only the field of view applies. The screen mode, resolution and quality rows show what
+  the original's show (the mode and resolution are the screen's), but they change nothing in a browser.
+* In a window taller than it is wide (a desktop browser; phones ask to be turned sideways) the race camera widens
+  its vertical field of view, up to 90°, so the track stays in view.
+* Looking behind and changing the camera have no touch buttons.
 * The loading scene's fumo only bobs (its exact animation is approximated).
 * The off-screen racer indicators are placed approximately.
 * The particle systems (menu diorama, circuits, selection backdrop) are simulated on the CPU with the original's
@@ -155,7 +165,8 @@ script):
   smoke particle systems (`assets/ui/selbg.json`; the smoke texture goes to `assets/fx/`).
 * `export_fumos.py`: every character, skin and vehicle model (`assets/fumos/`).
 * `export_track.py <CAB-name> out/<id> --tex-max 1024 --lod 1`: a circuit or the menu diorama, with its
-  lightmaps. Winter Misty Lake and Youkai Mountain also need `--max-extent 1e9` so the huge lake and backdrop
+  lightmaps and its colliders (mesh and capsule colliders, marking those on the layer the race camera's wall
+  check uses). Winter Misty Lake and Youkai Mountain also need `--max-extent 1e9` so the huge lake and backdrop
   pieces are kept. The game's custom Unity shaders (`LayeredHeightSurface`, `SnowySurface`, `SnowLeaves`,
   `NormalLeaves`) are emulated in `js/track.js`.
 * `export_fx.py <scene> <out dir> [<texture dir>]`: the particle systems of the menu diorama or of a circuit

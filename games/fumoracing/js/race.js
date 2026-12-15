@@ -1,4 +1,4 @@
-// Race logic: grid, laps, checkpoints, items, AI drivers, camera.
+// Race logic: grid, laps, checkpoints, items, AI drivers (the race camera is js/camera.js).
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { Kart, T } from './kart.js';
 import { World } from './world.js';
@@ -14,6 +14,9 @@ const _c = new THREE.Color();
 export const DIFFICULTY = { easy: { skill: 0.84, rubber: 0.05 }, normal: { skill: 0.92, rubber: 0.07 }, hard: { skill: 1.0, rubber: 0.09 } };
 export const ITEM_GIVE_TIME = 2.0;   // PlayerItems._timeItemGive: the roulette runs this long before the item can be used
 const COUNT_DELAY = 0.6;            // grid shown before the first number of the countdown
+// the kart's origin (T.originLift above the ground): the vehicle and the fumo sit at VehicleData._height above it
+// (RacerModel.Init)
+const ORIGIN_LIFT = T.originLift;
 
 /** The AI racing line (waypoints), also used for ranking karts. */
 class Path {
@@ -121,8 +124,6 @@ export class Race {
       k.respawnPoint.copy(k.pos); k.respawnYaw = k.yaw;
       k.cpNext = 0; k.lap = 0;
     }
-    this.camPos = new THREE.Vector3(); this.camLook = new THREE.Vector3(); this.camYaw = this.player.yaw; this.camInit = false;
-    this.fov = 60; this.shake = 0;
     this.input = { steer: 0, accel: 0, brake: 0, drift: false, item: false };
     this._itemWas = false;
   }
@@ -194,18 +195,18 @@ export class Race {
     const grp = new THREE.Group();
     const model = new THREE.Group(); grp.add(model);
     if (vis) { model.add(vis.group); vis.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }
-    const flame = makeFlame(); flame.position.set(0, 0.42, -1.55); grp.add(flame);
-    const flame2 = makeFlame(); flame2.position.set(0.0, 0.42, -1.55); flame2.scale.set(0.6, 0.6, 0.6); grp.add(flame2);
+    const flame = makeFlame(); flame.position.set(0, ORIGIN_LIFT + 0.42, -1.55); grp.add(flame);
+    const flame2 = makeFlame(); flame2.position.set(0.0, ORIGIN_LIFT + 0.42, -1.55); flame2.scale.set(0.6, 0.6, 0.6); grp.add(flame2);
     const shadow = makeShadow(); this.root.add(shadow);
     this.root.add(grp);
     const shieldG = new THREE.Group(); shieldG.visible = false;
     for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe36a })); shieldG.add(b); }
     grp.add(shieldG);
     const slashG = new THREE.Group(); slashG.visible = false;
-    for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 2.6), new THREE.MeshBasicMaterial({ color: 0xbfe9ff })); b.position.set(i ? 1.1 : -1.1, 0.9, 0.2); slashG.add(b); }
+    for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 2.6), new THREE.MeshBasicMaterial({ color: 0xbfe9ff })); b.position.set(i ? 1.1 : -1.1, ORIGIN_LIFT + 0.9, 0.2); slashG.add(b); }
     grp.add(slashG);
-    const frogM = this.items.model('frog', { size: 0.9 }); frogM.visible = false; frogM.position.set(0, 1.9, -0.1); grp.add(frogM);
-    if (k.human && !k.isPlayer) { const tag = makeTag(k.name); tag.position.set(0, 2.55, 0); grp.add(tag); }
+    const frogM = this.items.model('frog', { size: 0.9 }); frogM.visible = false; frogM.position.set(0, ORIGIN_LIFT + 1.9, -0.1); grp.add(frogM);
+    if (k.human && !k.isPlayer) { const tag = makeTag(k.name); tag.position.set(0, ORIGIN_LIFT + 2.55, 0); grp.add(tag); }
     this.visuals.set(k, { grp, model, racer: vis || null, flame, flame2, shadow, shieldG, slashG, frogM, fumo: vis ? vis.fumo : null, mats: null, tint: '' });
   }
 
@@ -567,7 +568,7 @@ export class Race {
       yawVis += k.spinAngle;
       v.model.rotation.set(0, yawVis, 0);
       if (v.racer) Fumos.animate(v.racer, (k.speed * dt) / 0.32, k.steerVis);
-      v.model.position.y = 0.04 + (k.hop > 0 ? Math.sin(k.hop * Math.PI) * 0.35 : 0) + (k.bump > 0 ? Math.sin(k.bump * 6) * 0.03 : 0);
+      v.model.position.y = ORIGIN_LIFT + (k.hop > 0 ? Math.sin(k.hop * Math.PI) * 0.35 : 0) + (k.bump > 0 ? Math.sin(k.bump * 6) * 0.03 : 0);
       v.model.rotation.z = -k.steerVis * 0.07 * Math.min(1, Math.abs(k.speed) / 15) + (k.drift.on ? -k.drift.dir * 0.08 : 0);
       if (v.fumo) { v.fumo.rotation.z = k.steerVis * 0.1; v.fumo.rotation.x = clamp(-k.speed / 400, -0.06, 0.05); }
       v.grp.visible = k.fallT <= 0 || k.fallT > 0.25;
@@ -580,7 +581,7 @@ export class Race {
       else this.tint(v, '', null);
       // item visuals
       v.shieldG.visible = !!k.shield;
-      if (k.shield) v.shieldG.children.forEach((b, i) => { const a = this.time * 3 + i * Math.PI / 2; b.position.set(Math.cos(a) * 1.3, 0.9, Math.sin(a) * 1.3); b.visible = i < k.shield.n; });
+      if (k.shield) v.shieldG.children.forEach((b, i) => { const a = this.time * 3 + i * Math.PI / 2; b.position.set(Math.cos(a) * 1.3, ORIGIN_LIFT + 0.9, Math.sin(a) * 1.3); b.visible = i < k.shield.n; });
       v.slashG.visible = k.slash > 0; if (k.slash > 0) v.slashG.rotation.y = this.time * 14;
       v.frogM.visible = k.frogT > 0; if (k.frogT > 0) v.frogM.rotation.y = this.time * 3;
       // flames
@@ -607,38 +608,4 @@ export class Race {
     }
   }
   _lastGroundY(k) { const g = this.world.ground(k.pos.x, k.pos.y + 0.3, k.pos.z, 0.2, 30); return g.found ? g.y : k.pos.y - 30; }
-
-  // ------------------------------------------------------------------ camera
-  updateCamera(cam, dt, aspect, behind = false) {
-    const k = this.player, f = k.forward(new THREE.Vector3());
-    const camYawT = Math.atan2(f.x, f.z) + (behind ? Math.PI : 0);
-    // blend heading with the velocity direction so drifting looks natural
-    if (!this.camInit) { this.camYaw = camYawT; this.camInit = true; }
-    let dy = wrapPI(camYawT - this.camYaw);
-    if (behind !== !!this._behind) { this._behind = behind; this.camYaw = camYawT; dy = 0; this.camPos.set(0, 0, 0); this.camLook.set(0, 0, 0); } // LookBehindPivot flips at once
-    this.camYaw += dy * Math.min(1, dt * (k.drift.on ? 2.2 : 5.5));
-    const portrait = aspect < 1;
-    const back = portrait ? 7.4 : 6.0, height = portrait ? 3.4 : 2.7;
-    const sp = Math.abs(k.speed);
-    const dist = back + clamp(sp / T.vmax, 0, 1.2) * 1.4 + (k.boost > 0 ? 1 : 0);
-    const dirx = Math.sin(this.camYaw), dirz = Math.cos(this.camYaw);
-    const target = new THREE.Vector3(k.pos.x - dirx * dist, k.pos.y + height, k.pos.z - dirz * dist);
-    const look = new THREE.Vector3(k.pos.x + dirx * 4.5, k.pos.y + 1.2, k.pos.z + dirz * 4.5);
-    if (k.fallT > 0) { target.copy(this.camPos); look.copy(k.pos); }
-    const lag = 1 - Math.exp(-dt * (k.fallT > 0 ? 1 : 11));
-    this.camPos.lerp(target, this.camPos.lengthSq() === 0 ? 1 : lag);
-    this.camLook.lerp(look, this.camLook.lengthSq() === 0 ? 1 : 1 - Math.exp(-dt * 14));
-    // stay above the ground
-    const g = this.world.ground(this.camPos.x, this.camPos.y + 3, this.camPos.z, 0.5, 8);
-    if (g.found && this.camPos.y < g.y + 1.1) this.camPos.y = g.y + 1.1;
-    cam.position.copy(this.camPos);
-    if (k.bump > 0.2 || k.spin > 0) { this.shake = 0.15; }
-    this.shake = Math.max(0, this.shake - dt);
-    if (this.shake > 0) cam.position.add(new THREE.Vector3((Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25));
-    cam.lookAt(this.camLook);
-    const baseFov = portrait ? 72 : 62;
-    const targetFov = baseFov + clamp(sp / T.vmax, 0, 1.4) * 9 + (k.boost > 0 ? 8 : 0);
-    this.fov += (targetFov - this.fov) * Math.min(1, dt * 4);
-    if (Math.abs(cam.fov - this.fov) > 0.05) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
-  }
 }
