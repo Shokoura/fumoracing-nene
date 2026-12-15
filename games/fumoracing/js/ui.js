@@ -1,15 +1,17 @@
 // Renders the original uGUI canvases (exported from the game by tools/export_ui.py) as DOM.
 // Rect transforms become CSS: every anchor/pivot/position is expressed relative to the parent box,
 // so resizing a parent (or animating it) lays its children out the way Unity does.
+import { loadSdfFont, sdfAvailable, SdfText, invalidateSdf, disposeSdf } from './sdftext.js';
 const BASE = 'assets/ui/';
 let SPR = {}, LANG = {}, DATA = {}, ANIMS = {}, MATS = {}, lang = 'en';
 
-// TextMeshPro font assets: CSS family, line height (TMP face info), outline (material), glow
+// TextMeshPro font assets, drawn from the game's SDF atlases and materials by js/sdftext.js (sdf); where WebGL is
+// missing, CSS text: family, line height (TMP face info), outline (material), glow
 const FONTS = {
-  ak: { fam: 'Alphakind', lh: 1.219, ol: 0.034 },
-  ak2: { fam: 'Alphakind', lh: 1.219, ol: 0.022, glow: 'rgba(255,193,112,.55)' },
-  akm: { fam: 'Alphakind', lh: 1.219, ol: 0 },
-  lib: { fam: '"Liberation Sans",Arial,Helvetica,sans-serif', lh: 1.15, ol: 0 },
+  ak: { fam: 'Alphakind', lh: 1.219, ol: 0.034, sdf: 'ak' },
+  ak2: { fam: 'Alphakind', lh: 1.219, ol: 0.022, glow: 'rgba(255,193,112,.55)', sdf: 'ak2' },
+  akm: { fam: 'Alphakind', lh: 1.219, ol: 0, sdf: 'akm' },
+  lib: { fam: '"Liberation Sans",Arial,Helvetica,sans-serif', lh: 1.15, ol: 0, sdf: 'lib' },
   cmd: { fam: 'Alphakind', lh: 1.219, ol: 0 },
 };
 const NAMED = { red: '#ff0000', lightblue: '#add8e6', blue: '#0000ff', grey: '#808080', black: '#000000', green: '#00ff00', white: '#ffffff', orange: '#ff8000', purple: '#a020f0', yellow: '#ffff00' };
@@ -17,7 +19,9 @@ const NAMED = { red: '#ff0000', lightblue: '#add8e6', blue: '#0000ff', grey: '#8
 export const UI = {
   async load() {
     const get = (f) => fetch(BASE + f).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
+    const sdf = Promise.all(['ak', 'ak2', 'akm', 'lib'].map(loadSdfFont)).catch((e) => console.warn('sdf font:', e.message));
     [SPR, LANG, DATA, ANIMS, MATS] = await Promise.all([get('sprites.json'), get('lang.json'), get('data.json'), get('anims.json'), get('mats.json')]);
+    await sdf;
     const n = (navigator.language || 'en').toLowerCase();
     lang = n.startsWith('es') ? 'es' : 'en';
   },
@@ -31,6 +35,17 @@ export const UI = {
 };
 
 const BOX_MASK = typeof CSS !== 'undefined' && CSS.supports('-webkit-mask-box-image', 'url(x.png) 1 / 1px stretch');
+// A canvas is scaled to the screen with CSS zoom where the browser has standard zoom (its rects in screen pixels):
+// then its layout is in device pixels and the texts land on whole pixels, where under a scale transform Chrome
+// snaps them to the canvas's own pixel grid and resamples them. Elsewhere, a scale transform.
+const ZOOM = (() => {
+  if (typeof document === 'undefined' || !document.body || typeof CSS === 'undefined' || !CSS.supports('zoom', '2')) return false;
+  const a = document.createElement('div'), b = document.createElement('div');
+  a.style.cssText = 'position:absolute;left:0;top:0;zoom:2;visibility:hidden;pointer-events:none'; b.style.cssText = 'width:10px;height:10px';
+  a.append(b); document.body.append(a);
+  const ok = Math.abs(b.getBoundingClientRect().width - 20) < 0.01; a.remove();
+  return ok;
+})();
 const css = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${+(c[3] * a).toFixed(3)})`;
 // The game renders its UI in linear colour space, so a translucent colour blends in linear light, where
 // browsers blend sRGB values. The alpha is remapped to match: exactly for black (the fades darken half as
@@ -129,6 +144,7 @@ export class Node {
   // ---------------------------------------------------------------- rect transform -> css
   place() {
     const p = this.parent, st = this.el.style;
+    if (this.sdf) this.sdf.dirty = true;
     if (p && p.d.lay && !p.d.lay.off && !(this.d.le && this.d.le.IgnoreLayout)) { this.placeInLayout(); return; }
     const [ax0, ay0, ax1, ay1, px, py, sx, sy, vx, vy] = this.r;
     const pc = (a) => num(a * 100);
@@ -155,13 +171,15 @@ export class Node {
     const horiz = L.dir === 'h';
     const ctrlMain = horiz ? L.cw : L.ch, ctrlCross = horiz ? L.ch : L.cw, expMain = horiz ? L.ew : L.eh, expCross = horiz ? L.eh : L.ew;
     const main = horiz ? 'width' : 'height', cross = horiz ? 'height' : 'width';
-    // a controlled child is its preferred size: the text's, an Image's (see imagePref) or none; across the group
-    // that is clamped to the group's inner size (LayoutGroup: Clamp(inner, min, flexible > 0 ? inner : preferred))
-    const pref = this.t ? null : this.imagePref(), pMain = pref ? pref[horiz ? 0 : 1] : 0, pCross = pref ? pref[horiz ? 1 : 0] : 0;
-    st[main] = ctrlMain ? (this.t ? 'max-content' : `${num(pMain)}px`) : `${num(horiz ? sx : sy)}px`;
+    // a controlled child is its preferred size: the text's (an SDF text's from its layout, a CSS text's from the
+    // page), an Image's (see imagePref) or none; across the group that is clamped to the group's inner size
+    // (LayoutGroup: Clamp(inner, min, flexible > 0 ? inner : preferred))
+    const css = this.t && !this.sdf, pref = this.sdf ? this.sdf.pref() : this.t ? null : this.imagePref();
+    const pMain = pref ? pref[horiz ? 0 : 1] : 0, pCross = pref ? pref[horiz ? 1 : 0] : 0;
+    st[main] = ctrlMain ? (css ? 'max-content' : `${num(pMain)}px`) : `${num(horiz ? sx : sy)}px`;
     if (ctrlMain && expMain) st.flex = `1 1 ${num(pMain)}px`;
-    st[cross] = ctrlCross ? (expCross ? '100%' : (this.t ? 'max-content' : pCross ? `min(100%, ${num(pCross)}px)` : '0px')) : `${num(horiz ? sy : sx)}px`;
-    if (this.t && ctrlMain) this.el.classList.add(horiz ? 'fitw' : 'fith');
+    st[cross] = ctrlCross ? (expCross ? '100%' : (css ? 'max-content' : pCross ? `min(100%, ${num(pCross)}px)` : '0px')) : `${num(horiz ? sy : sx)}px`;
+    if (css && ctrlMain) this.el.classList.add(horiz ? 'fitw' : 'fith');
     this.applyTransform();
   }
   // an enabled Image is an ILayoutElement: preferred size = the sprite's size (Simple, Filled) or its borders (Sliced,
@@ -299,6 +317,7 @@ export class Node {
     if (tx.st & 16) s.textTransform = 'uppercase'; else if (tx.st & 8) s.textTransform = 'lowercase';
     s.whiteSpace = tx.nowrap ? 'pre' : 'pre-wrap';
     if (tx.ovf === 3 || tx.ovf === 2) s.overflow = 'hidden';
+    if (f.sdf && sdfAvailable(f.sdf)) { this.el.append(t); this.sdf = new SdfText(this, f.sdf); return; }
     this.tFill = document.createElement('span'); this.tFill.className = 'tf';
     if (f.ol > 0 || f.glow) { this.tOut = document.createElement('span'); this.tOut.className = 'to'; this.tOut.setAttribute('aria-hidden', 'true'); t.append(this.tOut); }
     t.append(this.tFill);
@@ -306,6 +325,7 @@ export class Node {
     this.renderTextStyle(); this.renderText();
   }
   renderTextStyle() {
+    if (this.sdf) { this.sdf.dirty = true; return; }
     const tx = this.txt, f = this.font; const c = tx.c || [1, 1, 1, 1];
     const fs = this.tFill.style;
     if (tx.g) {
@@ -325,6 +345,7 @@ export class Node {
     }
   }
   renderText() {
+    if (this.sdf) { this.sdf.changed(); this.sdfLayout(); return; }
     const tx = this.txt; const html = richText(String(tx.t ?? ''), tx.plain);
     if (html === this._html) return; this._html = html;
     this.tFill.innerHTML = html;
@@ -332,8 +353,10 @@ export class Node {
     this.t.style.fontSize = (tx.auto ? tx.auto[1] : tx.sz) + 'px';
     if (tx.auto) this.cv.queueFit(this);
   }
+  // a layout group sizes an SDF text from its preferred size, which follows the text
+  sdfLayout() { const p = this.parent; if (p && p.d.lay && !p.d.lay.off && p.d.lay.dir !== 'g' && !(this.d.le && this.d.le.IgnoreLayout)) this.placeInLayout(); }
   fit() {
-    const tx = this.txt; if (!tx || !tx.auto || !this.t.isConnected) return;
+    const tx = this.txt; if (!tx || !tx.auto || this.sdf || !this.t.isConnected) return;
     const box = this.t; const W = box.clientWidth, H = box.clientHeight; if (!W && !H) return;
     let lo = tx.auto[0], hi = tx.auto[1];
     const fits = (sz) => { box.style.fontSize = sz + 'px'; return this.tFill.scrollWidth <= W + 0.5 && this.tFill.offsetHeight <= H + 0.5; };
@@ -363,6 +386,25 @@ export class Node {
   setScale(x, y = x) { this.s = [x, y]; this.applyTransform(); return this; }
   setRot(z) { this.z = z; this.applyTransform(); return this; }
   get pos() { return [this.r[4], this.r[5]]; }
+  /** active up to the root, on a shown canvas */
+  shown() { if (!this.cv.visible) return false; for (let n = this; n; n = n.parent) if (!n.active) return false; return true; }
+  /** CSS px per local unit, across and down: the CanvasScaler's scale times the nodes' scales */
+  screenScale() { let x = this.cv.scale || 1, y = x; for (let n = this; n; n = n.parent) { x *= Math.abs(n.s[0]); y *= Math.abs(n.s[1]); } return [x, y]; }
+  turned() { for (let n = this; n; n = n.parent) if (n.z) return true; return false; }
+  /**
+   * the elements that scale this node's text, outermost first (the canvas when it is scaled with a transform, then
+   * the scaled nodes), for sdftext.js; null when a scale is mirrored
+   */
+  scaleChain() {
+    const out = [];
+    for (let n = this; n; n = n.parent) {
+      if (n.s[0] === 1 && n.s[1] === 1) continue;
+      if (!(n.s[0] > 0 && n.s[1] > 0)) return null;
+      out.push({ el: n.el, sx: n.s[0], sy: n.s[1], vx: n.r[8], vy: n.r[9] });
+    }
+    if (!ZOOM) out.push({ el: this.cv.inner, sx: this.cv.scale, sy: this.cv.scale, vx: 0, vy: 1 });
+    return out.reverse();
+  }
   get size() { return [this.r[6], this.r[7]]; }
 
   // ---------------------------------------------------------------- Animator (decoded clips, see tools/anim.py)
@@ -425,8 +467,8 @@ export class Node {
       const g = this.txt.g ? this.txt.g.map((x) => x.slice()) : [[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]];
       g[corner][ch] = v; this.txt.g = g; f.txt = 1; return true;
     }
-    if (a === 'm_fontSize' && this.txt) { this.txt.sz = v; if (!this.txt.auto) this.t.style.fontSize = v + 'px'; return false; }
-    if (a === 'm_characterSpacing' && this.txt) { this.t.style.letterSpacing = v / 100 + 'em'; return false; }
+    if (a === 'm_fontSize' && this.txt) { this.txt.sz = v; if (this.sdf) { this.sdf.dirty = true; if (!this.txt.auto) this.sdfLayout(); } else if (!this.txt.auto) this.t.style.fontSize = v + 'px'; return false; }
+    if (a === 'm_characterSpacing' && this.txt) { this.txt.cs = v; if (this.sdf) { this.sdf.dirty = true; this.sdfLayout(); } else this.t.style.letterSpacing = v / 100 + 'em'; return false; }
     if (a === 'm_FillAmount' && this.img) { this.img.fa = v; this.applyFill(); return false; }
     if (a === 'm_Sprite' && this.img) { if (typeof v === 'string' && v !== this.img.s) { this.img.s = v; f.img = 1; return true; } return false; }
     if (a === 'm_Enabled') { const on = v > 0.5; if (this.g) this.g.style.display = on ? '' : 'none'; if (this.t && !this.g) this.t.style.display = on ? '' : 'none'; return false; }
@@ -488,9 +530,11 @@ export class Canvas {
     const lw = Math.log2(W / rw), lh = Math.log2(H / rh);
     let k = 2 ** (lw + (lh - lw) * this.match); k = Math.min(k, W / rw, H / rh) || 1;
     this.scale = k;
-    const st = this.inner.style; st.width = W / k + 'px'; st.height = H / k + 'px'; st.transform = `scale(${k})`;
+    const st = this.inner.style; st.width = W / k + 'px'; st.height = H / k + 'px';
+    if (ZOOM) st.zoom = k; else st.transform = `scale(${k})`;
     this.refit(this.root);
     for (const n of PATTERNS) if (n.cv === this) n.pat.w = 0;
+    invalidateSdf(this);
   }
   show(on = true) { this.visible = on; this.el.style.display = on ? '' : 'none'; if (on) this.refit(this.root); return this; }
   find(p) { return this.root.find(p); }
@@ -498,7 +542,7 @@ export class Canvas {
   queueFit(n) { this._fit.add(n); if (!this._raf) this._raf = requestAnimationFrame(() => { this._raf = 0; const s = [...this._fit]; this._fit.clear(); for (const x of s) x.fit(); }); }
   refit(n) { if (n.txt && n.txt.auto) this.queueFit(n); for (const k of n.kids) this.refit(k); }
   retranslate() { const walk = (n) => { if (n.d.tr && n.txt) n.setText(UI.tr(n.d.tr, n.d.trf ?? n.txt.t)); n.kids.forEach(walk); }; walk(this.root); }
-  destroy() { Canvas.all.delete(this); for (const n of PATTERNS) if (n.cv === this) PATTERNS.delete(n); this.el.remove(); }
+  destroy() { Canvas.all.delete(this); for (const n of PATTERNS) if (n.cv === this) PATTERNS.delete(n); disposeSdf(this); this.el.remove(); }
 }
 addEventListener('resize', () => { for (const c of Canvas.all) c.resize(); });
 

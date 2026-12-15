@@ -3,6 +3,7 @@
 //   loading -> circuit (race, PlayerHUD, GlobalHUD) -> results / scoreboard -> next circuit or the Grand Prix ceremony.
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { UI, loadCanvas, updateTweens } from './ui.js';
+import { updateSdfTexts } from './sdftext.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Fumos } from './fumos.js';
@@ -132,6 +133,8 @@ const app = {
   get state() { return state; },
   get menuFx() { return menuFx; },
   get raceFx() { return raceFx; },
+  get hud() { return hud; },                           // (for tests)
+  get race() { return race; },                         // (for tests)
 };
 window.__app = app;
 for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v);
@@ -494,6 +497,7 @@ function frame(now) {
     case 'ceremony': updateCeremony(dt); break;
     default: renderer.clear();
   }
+  updateSdfTexts();   // the UI texts this frame changed
 }
 
 // ------------------------------------------------------------------ boot

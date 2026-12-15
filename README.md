@@ -7,8 +7,9 @@ The original is a Unity 2022 IL2CPP build. Its compiled code cannot run in a bro
 re-implemented in JavaScript on [three.js](https://threejs.org) (r170, bundled). What you see and hear comes from the
 original game files, exported by the scripts in `tools/`:
 
-* the uGUI canvases of every screen (layout, sprites, TextMeshPro fonts, tweens and animations, the English and
-  Spanish phrase tables), rendered by `js/ui.js` the way Unity lays them out;
+* the uGUI canvases of every screen (layout, sprites, tweens and animations, the English and Spanish phrase tables),
+  rendered by `js/ui.js` the way Unity lays them out, with every TextMeshPro text drawn by `js/sdftext.js` from the
+  game's own SDF font atlases, through TMP's layout and ports of its shaders;
 * the scenes: the four circuits with their particle systems (sun beams and falling leaves in Forest of Magic,
   the waterfall's mist and spray and falling leaves on Youkai Mountain, drifting fog and the igloo's chimney smoke
   on Winter Misty Lake), the menu diorama with its own (floating dust, sun rays, falling leaves), the loading
@@ -92,6 +93,13 @@ Known approximations and gaps:
   * material colours stored as HDR (a component above 1, as in the leaf shaders' second colour) are used as
     stored, while the others are converted from sRGB to linear. That is what makes the menu canopy match the
     original's screenshots, but why Unity passes them that way was not established.
+* TextMeshPro texts (`js/sdftext.js`) use the game's font atlases, glyph metrics, kerning and materials, TMP's
+  layout (word wrap, auto size, alignment, mono spacing, `<color>`) and its Distance Field shaders (face, outline,
+  underlay, glow). Rich-text tags other than `<color>`, `<mspace>` and `<br>` are dropped (the game's texts use
+  only those). Each text is drawn into a canvas lined up with the screen's pixels, so it stays sharp where the
+  browser has standard CSS `zoom` (the canvases are scaled with it); elsewhere, and for texts in rotated nodes, the
+  browser resamples it. Texts in scaled nodes (the countdown) can be a pixel off the original's. Without WebGL the
+  texts fall back to CSS text in the same fonts (`assets/fonts/`).
 * The uGUI blends in linear light. The port blends in sRGB, so it compensates: `js/ui.js` adjusts the alpha of
   translucent colours, and `export_ui.py` remaps the partial alpha of the sprites to match. This is close, but
   not exact.
@@ -133,6 +141,7 @@ games/fumoracing/      the game (copy this into nenecookie)
   css/       ui.css (canvas rendering) game.css (page, touch controls)
   js/        main.js    app controller: scenes, saves, loop
              ui.js      renders the exported uGUI canvases (rect transforms, images, TMP text, tweens)
+             sdftext.js TextMeshPro text from the game's SDF atlases (layout and shaders)
              nav.js     uGUI-style menu navigation        input.js  original bindings, gamepad, touch
              menu.js    main menu, race menu, options, extras
              select.js  character / vehicle / skin, cup and circuit, custom race selection
@@ -177,6 +186,8 @@ script):
 * `export_fx.py <scene> <out dir> [<texture dir>]`: the particle systems of the menu diorama or of a circuit
   (`menu`, `forest`, `mistylake`, `mountains`, `purplefield`), as the particle quality option's default activates
   them (`assets/tracks/<id>/fx.json`; the textures, shared by all scenes, go to `assets/fx/`).
+* `export_sdf.py <out dir>`: the TextMeshPro font assets (atlases, glyph tables, kerning, materials) for
+  `js/sdftext.js` (`assets/ui/sdf_*.json`, `sdf_*.png`).
 * `export_items.py`: the item table, icons and models. `export_env.py`: sky, fog, ambient and sun per scene.
 * `export_audio.py`, `export_audio_extra.py`, `export_audio_ui.py`: music, sound effects and engine loops.
 
