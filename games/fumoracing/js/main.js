@@ -19,6 +19,7 @@ import { Post } from './post.js';
 import { ParticleFX } from './particles.js';
 import { Admin, cheats } from './admin.js';
 import { Net, validCode } from './netplay.js';
+import { loadSongs } from './songs.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -78,7 +79,7 @@ const MENU_ENV = {
 
 // ------------------------------------------------------------------ saves (localStorage + the launcher's save slots)
 const KEY = 'fumoracing.v2';
-const save = { vol: {}, lang: '', tt: {}, unlocks: {}, custom: null, pick: null, fov: 60 };
+const save = { vol: {}, lang: '', tt: {}, unlocks: {}, custom: null, pick: null, fov: 60, bgm: { race: 'original', menu: 'original' } };
 function mergeSave(s) {
   if (!s || typeof s !== 'object') return;
   if (s.vol && typeof s.vol === 'object') for (const [k, v] of Object.entries(s.vol)) if (typeof v === 'number') save.vol[k] = clamp(v, 0, 1);
@@ -88,6 +89,7 @@ function mergeSave(s) {
   if (s.unlocks && typeof s.unlocks === 'object') for (const [k, v] of Object.entries(s.unlocks)) if (v) save.unlocks[k] = true;
   if (s.custom && typeof s.custom === 'object') save.custom = s.custom;
   if (s.pick && typeof s.pick === 'object') save.pick = s.pick;
+  if (s.bgm && typeof s.bgm === 'object') for (const k of ['race', 'menu']) if (typeof s.bgm[k] === 'string') save.bgm[k] = s.bgm[k];
 }
 try { mergeSave(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { /* no storage */ }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* no storage */ } };
@@ -132,6 +134,13 @@ const app = {
   setLang: (l) => { UI.setLang(l); save.lang = UI.lang; persist(); },
   fov: () => save.fov,                                 // the race camera reads it when a race starts, like the original
   setFov: (v) => { save.fov = clamp(Math.round(v), 40, 150); persist(); },
+  // custom music (js/songs.js; not in the original): Options > Audio > Race Music / Menu Music
+  songs: () => songs,
+  bgm: (kind) => save.bgm[kind] || 'original',
+  setBgm(kind, v) {
+    save.bgm[kind] = v; persist();
+    if (kind === 'menu') { menuSong = null; if (state === 'menu' || state === 'select') playMusic(want ? want[0] : 'Menu', { ...(want ? want[1] : {}), restart: true }); }
+  },
   isUnlocked: (id) => !!save.unlocks[id],
   record: (scene) => save.tt[scene] || null,
   fmtTime: (t) => { const ms = Math.floor(Math.max(0, t || 0) * 1000 + 1e-6); return `${pad(Math.floor(ms / 60000), 2)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`; },
@@ -159,10 +168,28 @@ for (const [k, v] of Object.entries(save.vol)) audio.setVolume(k, v);
 
 // ------------------------------------------------------------------ music (MusicManager + the MusicPlayUI toast)
 let want = null; // [key, opts] asked for before sound could start
+// custom music: the songs found in music/ and the ones playing for the menus and for this race (Shuffle picks one)
+let songs = [], menuSong = null, raceSong = null;
+const RACE_KEYS = new Set(Object.values(CIRCUIT_MUSIC));
+function pickSong(kind, keep) {
+  const v = save.bgm[kind] || 'original'; if (v === 'original' || !songs.length) return null;
+  if (v === 'shuffle') return keep && songs.includes(keep) ? keep : rnd(songs);
+  return songs.find((x) => x.file === v) || null;
+}
 function playMusic(key, opts = {}) {
   want = [key, opts];
   if (!audio.ready) return;
   const { layered = false, room = false, toast = true } = opts;
+  // the race's music and the menus' (main menu and selection screens) can be the site's own songs
+  const kind = room ? null : RACE_KEYS.has(key) ? 'race' : key === 'Menu' || layered ? 'menu' : null;
+  const song = kind === 'race' ? raceSong : kind === 'menu' ? (menuSong = pickSong('menu', menuSong)) : null;
+  if (song) {
+    const same = audio.music && audio.music.key === 'stream:' + song.url;
+    if (same && !opts.restart) return;
+    audio.playStream(song.url, { fade: 0.3, resume: kind === 'race' && !!opts.restart, onError: () => { songs = songs.filter((x) => x !== song); if (raceSong === song) raceSong = null; if (menuSong === song) menuSong = null; playMusic(key, { ...opts, restart: true }); } });
+    if (!same && toast) hud.toast(song.name);
+    return;
+  }
   if (room) key = ROOM_MUSIC[key] || key;
   const md = UI.data.Music[key]; if (!md) return;
   const loop = [md._loopStart / SR, md._loopEnd / SR];
@@ -309,7 +336,7 @@ async function runCircuit() {
   const g = game, ck = g.circuits[g.idx], cd = UI.data.Circuits[ck], scene = cd._scene, dir = TRACK_DIR[scene];
   const P = meEntry();
   hud.end(); hud.hideResults(); disposeRace(); setTouch(false); paused = false; finished = false; frogDone = false; resultsT = 0;
-  state = 'loading'; audio.stopMusic(0.3); want = null;
+  state = 'loading'; audio.stopMusic(0.3); want = null; raceSong = pickSong('race'); menuSong = null;
   showLoading(true, P.char, P.skin);
   const info = tracks.find((t) => t.id === dir);
   let track, visuals, fx;
@@ -669,6 +696,7 @@ async function boot() {
       Fumos.init(renderer), document.fonts.load('32px Alphakind'), document.fonts.load('16px "Liberation Sans"'),
     ]);
     tracks = meta.tracks;
+    loadSongs().then((l) => { songs = l; menu.showMusicRows(l.length > 0); }).catch((e) => console.warn('custom music', e));
     const [it, mt, fx] = await Promise.all([
       Items.load('assets/items', renderer), loadTrack('assets/tracks/menu', { renderer }),
       new ParticleFX().load('assets/tracks/menu/').catch((e) => { console.warn('menu particles', e); return null; }),

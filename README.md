@@ -39,6 +39,8 @@ Screens were checked side by side against screenshots of the original exe.
 * The results screen renders the player's fumo as the original's ResultPlayerUI does: the same camera, point light
   and model pose, lit by the circuit's ambient and (except in Forest of Magic, whose sun leaves that layer out) its sun.
 * Online races with quick match, which 0.2.1 does not have (its Online button is greyed out). See "Online".
+* Your own music: MP3 files put in `music/` can play instead of the race and menu music (Options > Audio). See
+  "Custom music".
 
 ## Install
 
@@ -62,6 +64,26 @@ Edit a value, keep the name on its left, and reload the game:
 Texts take TMP's `<color=#rrggbb>` / `<color=yellow>` tags, and `\n` starts a new line. Characters the game's fonts
 do not have (Korean, for one) are drawn with a fallback font: the site's Pretendard, else the system's.
 `python3 dev/make_custom.py` rebuilds the file from the game data and keeps the edits already in it.
+
+## Custom music
+
+Not in the original. MP3 files in `games/fumoracing/music/` can play instead of the game's music: in Options >
+Audio, the Music section's two rows, Race Music and Menu Music, each pick Original (the game's own music), Shuffle
+(a random song for each race, and for each visit to the menus) or one of the songs. Menu Music plays on the main
+menu and the selection screens. The results, the Grand Prix ceremony, the star item's music and the Music Room
+keep the original music.
+
+The site can't list a folder, so the game finds the songs in one of two ways:
+
+* `music/list.txt` names them, one file name per line (lines starting with `#` are skipped). To show a name other
+  than the song's title, add ` | ` and the name: `my song.mp3 | My Favourite Song`.
+* If `list.txt` names no files, the game looks for `1.mp3`, `2.mp3`, `3.mp3`... in order, up to the first
+  number that is missing.
+
+A song shows the title from its MP3 tags, or else its file name. Files that are missing are left out, and the Music
+section only shows when the game found at least one song. Each player's choice is saved with their settings. The
+songs stream from the server (the race doesn't wait for them to load), loop, and follow the Music volume. Other
+formats the browser can play (`.m4a`, `.ogg`, `.wav`...) work too when `list.txt` names them.
 
 ## Admin cheats
 
@@ -144,8 +166,13 @@ Known approximations and gaps:
 * The kart physics and the AI drivers are re-implementations (the original uses PhysX rigidbodies and
   compiled code). They use the original's numbers (KartStats, VehicleData, the item table), but the handling is
   close, not identical. The karts collide with the circuits' mesh and capsule colliders (tree trunks, lamps,
-  rocks, signs) and step over anything lower than the step offset of the original's CharacterController (0.5 m).
+  rocks, signs) and step over anything up to the step offset of the original's CharacterController (0.5 m, plus
+  Unity's default skin width of 0.08 m, so the 0.5 m road edges of Purplefield can be climbed back onto).
   The steering value the camera reads follows the decompiled VehicleCharacter code.
+* The AI drivers go flat out along the racing line, slow down only as much as the bend ahead needs (what the
+  kart can still turn at that speed), and drift through long bends for the drift boost. They catch up a little
+  when behind the player and ease off a little when ahead (8 % at most). Like the original, there is no
+  difficulty setting. A kart that stops making progress (stuck against a wall) is put back on the line.
 * Rendering is three.js, not Unity's deferred renderer. The circuits use the original's baked lighting, a real-time
   sun shadow set up like the original's default quality level ("Medium": 75 m, one cascade), the sun intensity in
   gamma space as the original's graphics settings have it, and the race camera's bloom and per-circuit HDR colour
@@ -176,6 +203,7 @@ Known approximations and gaps:
 * Custom Race's "UFO" item type plays like Default. The Grand Prix extra items for players with few points
   are not ported.
 * The Music Room plays the in-game versions of the tracks.
+* The version text in the bottom-left corner (game name, author, build, itch.io) is hidden.
 * Of the Video options only the field of view applies. The screen mode, resolution and quality rows show what
   the original's show (the mode and resolution are the screen's), but they change nothing in a browser.
 * In a window taller than it is wide (a desktop browser; phones ask to be turned sideways) the race camera widens
@@ -209,6 +237,7 @@ with the particle quality option at its lowest) but which show in the developer'
 games/fumoracing/      the game (copy this into nenecookie)
   game.json icon.png index.html
   custom.json   every text and link, editable (see "Changing texts and links")
+  music/     your own songs and list.txt (see "Custom music")
   css/       ui.css (canvas rendering) game.css (page, touch controls)
   js/        main.js    app controller: scenes, saves, loop
              ui.js      renders the exported uGUI canvases (rect transforms, images, TMP text, tweens)
@@ -221,6 +250,7 @@ games/fumoracing/      the game (copy this into nenecookie)
              fumos.js   character, skin and vehicle models    post.js   menu post-processing
              particles.js   Shuriken particle systems (menu diorama and circuits)
              audio.js   music, sound effects and mixer groups
+             songs.js   custom music: finds the songs in music/ (not in the original)
              online.js  client of nenecookie's relay (rooms, quick match, messages)
              netplay.js online play: lobby, quick match, race start, kart and item sync (not in the original)
              netui.js   the online banner, notices and dialogs

@@ -1,6 +1,8 @@
 // Web Audio with the original's mixer groups (Master, SFX, Ambient, Music, UI, Engine, Item, Explosion: the
 // Options > Audio sliders), looping music with the MusicData loop points, the synced selection-screen layers
-// (MusicLayerChanger) and the engine loops.
+// (MusicLayerChanger) and the engine loops. Custom music (js/songs.js) is streamed from audio elements into the
+// Music group instead of being decoded whole.
+const SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 const BASE = 'assets/audio/';
 export const GROUPS = ['master', 'sfx', 'ambient', 'music', 'ui', 'engine', 'item', 'explosion'];
 
@@ -9,6 +11,7 @@ export class Audio {
     this.ctx = null; this.buffers = new Map(); this.loading = new Map();
     this.vol = Object.fromEntries(GROUPS.map((g) => [g, 1]));
     this.g = {}; this.music = null; this.engine = null; this.enabled = true;
+    this.streams = []; this.streamPos = new Map();   // custom music: two audio elements (one fades out as the next starts)
   }
   /** Must be called from a user gesture (tap / key). */
   unlock() {
@@ -18,6 +21,17 @@ export class Audio {
       this.g.master = this.ctx.createGain(); this.g.master.connect(this.ctx.destination);
       for (const k of GROUPS) if (k !== 'master') { this.g[k] = this.ctx.createGain(); this.g[k].connect(this.g.master); }
       for (const k of GROUPS) this.g[k].gain.value = this.vol[k];
+      // the stream players are made here, in the tap that unlocks sound: phones only let audio elements that
+      // already played in a tap play later
+      for (let i = 0; i < 2; i++) {
+        const el = document.createElement('audio'); el.preload = 'auto'; el.loop = true;
+        try {
+          const src = this.ctx.createMediaElementSource(el), out = this.ctx.createGain(); out.gain.value = 0;
+          src.connect(out); out.connect(this.g.music);
+          el.src = SILENCE; el.play().then(() => el.pause()).catch(() => {});
+          this.streams.push({ el, out, url: '', busy: false });
+        } catch (e) { console.warn('custom music unavailable', e); break; }
+      }
     }
     if (this.ctx.state !== 'running') this.ctx.resume?.();
   }
@@ -84,7 +98,35 @@ export class Audio {
     this._tok = (this._tok || 0) + 1;
     const m = this.music; if (!m || !this.ctx) return; this.music = null; m.stopping = true;
     const t = this.ctx.currentTime; m.out.gain.cancelScheduledValues(t); m.out.gain.setValueAtTime(m.out.gain.value, t); m.out.gain.linearRampToValueAtTime(0, t + fade);
+    if (m.stream) {   // remember where it was (played again, it goes on from there), pause it once faded out
+      const st = m.stream; this.streamPos.set(st.url, st.el.currentTime || 0);
+      clearTimeout(st.timer); st.timer = setTimeout(() => { if (this.music && this.music.stream === st) return; st.el.pause(); st.busy = false; }, fade * 1000 + 80);
+      return;
+    }
     for (const x of m.srcs) { x.s.onended = null; try { x.s.stop(t + fade + 0.05); } catch { /* already stopped */ } }
+  }
+
+  /**
+   * Custom music: streams `url` on a loop through the Music group. `resume` goes on from where it was last stopped.
+   * `onError` runs when the file can't be played (missing, or a format the browser can't play).
+   */
+  playStream(url, { fade = 0.5, resume = false, onError } = {}) {
+    if (!this.ctx) return false;
+    const key = 'stream:' + url;
+    if (this.music && this.music.key === key && !this.music.stopping) return true;
+    const st = this.streams.find((x) => !x.busy) || this.streams[0]; if (!st) return false;
+    this.stopMusic(0.4);
+    clearTimeout(st.timer); st.busy = true; st.url = url;
+    const el = st.el, c = this.ctx;
+    el.onerror = () => { if (this.music && this.music.stream === st) { this.music = null; st.busy = false; console.warn('custom music failed', url); onError && onError(); } };
+    if (el.getAttribute('src') !== url) el.src = url;
+    const at = resume ? this.streamPos.get(url) || 0 : 0;
+    try { el.currentTime = at; } catch { /* not seekable yet */ }
+    if (at && el.readyState < 1) el.addEventListener('loadedmetadata', () => { try { el.currentTime = at; } catch { /* */ } }, { once: true });
+    el.play().catch((e) => { if (e && e.name !== 'AbortError') el.onerror(); });
+    const g = st.out.gain; g.cancelScheduledValues(c.currentTime); g.setValueAtTime(0, c.currentTime); g.linearRampToValueAtTime(1, c.currentTime + Math.max(0.01, fade));
+    this.music = { key, srcs: [], out: st.out, layer: 0, stream: st };
+    return true;
   }
 
   // ---- engine: the vehicle's idle / accelerate loops, cross-faded and pitch-shifted by speed (like the Unity AudioSources) ----

@@ -178,19 +178,43 @@ export class Menu {
   // Video rows show their values without effect), each a scroll view (ScrollRect + SnappyScrollbar, see ui.js)
   buildPanels() {
     const app = this.app; this.rows = {}; this.scrolls = {};
+    this.addMusicRows();
     for (const [btn, panel] of Object.entries(this.panels)) {
       const content = panel.$('Content'); this.scrolls[btn] = new ScrollView(panel.$('Scroll View'));
       const rows = content.kids.filter((k) => k.script('UIFRSelectable'));
       const items = rows.map((row) => this.makeRow(row));
       this.rows[btn] = items;
       tapPrompts(panel, app.input);
-      for (const [i, it] of items.entries()) {
+      for (const it of items) {
         it.row.el.style.pointerEvents = 'auto';
-        it.row.el.addEventListener('pointerenter', (e) => { if (mouseHover(e) && this.panel && this.panel.items === items) this.selRow(i); });
-        it.row.el.addEventListener('click', (e) => { e.stopPropagation(); if (!this.panel || this.panel.items !== items) return; this.selRow(i); if (it.kind === 'slider') return; const r = it.row.rect(); it.change(e.clientX > r.left + r.width * 0.75 ? 1 : e.clientX > r.left + r.width / 2 ? -1 : 0); });
+        it.row.el.addEventListener('pointerenter', (e) => { if (mouseHover(e) && this.panel && this.panel.items.includes(it)) this.selRow(this.panel.items.indexOf(it)); });
+        it.row.el.addEventListener('click', (e) => { e.stopPropagation(); if (!this.panel || !this.panel.items.includes(it)) return; this.selRow(this.panel.items.indexOf(it)); if (it.kind === 'slider') return; const r = it.row.rect(); it.change(e.clientX > r.left + r.width * 0.75 ? 1 : e.clientX > r.left + r.width / 2 ? -1 : 0); });
       }
     }
   }
+  /**
+   * Custom music (not in the original): a "Music" section at the end of Options > Audio with Race Music and Menu
+   * Music, rows made like the Language row. Shown once the game found songs in music/ (js/songs.js).
+   */
+  addMusicRows() {
+    const content = this.panels.AudioButton.$('Content'), lang = this.panels.LanguageButton.$('Content').$('Language');
+    const cat = content.$('-SPECIFICVOLUMES').clone(content); cat.name = cat.d.n = '-MUSIC';
+    const title = (n, text) => { const p = n.find('Property'); p.d.tr = null; p.setText(text); };
+    title(cat, tx('Music'));
+    this.musicRows = [cat];
+    for (const [name, text] of [['RaceMusic', tx('Race Music')], ['MenuMusic', tx('Menu Music')]]) {
+      const r = lang.clone(content); r.name = r.d.n = name; title(r, text);
+      const t = r.find('Template'); if (t) t.setActive(false);
+      this.musicRows.push(r);
+    }
+    for (const n of this.musicRows) n.setActive(!!this.musicOn);
+  }
+  showMusicRows(on) {
+    this.musicOn = on;
+    for (const n of this.musicRows || []) n.setActive(on);
+    if (this.panel && this.panel.btn === 'AudioButton') { const b = this.panel.btn; this.closePanel(); this.openPanel(b); }
+  }
+
   makeRow(row) {
     const app = this.app, sc = row.script('UIFRSelectable');
     const img = row.find((sc._image || '@Name').slice(1)); const base = img && img.img ? img.img.s : null;
@@ -226,6 +250,18 @@ export class Menu {
       const show = () => label.setText((langs.find((l) => l[0] === UI.lang) || langs[0])[1]);
       it.change = (d) => { const i = langs.findIndex((l) => l[0] === UI.lang); const n = langs[(i + (d || 1) + langs.length) % langs.length]; app.setLang(n[0]); show(); app.sfx('sfx_menu_move'); };
       it.show = show; show();
+    } else if (row.name === 'RaceMusic' || row.name === 'MenuMusic') {
+      // Original (the game's own music), Shuffle (a random song each time) or one of the songs
+      const kind = row.name === 'RaceMusic' ? 'race' : 'menu', label = row.find('Label');
+      const opts = () => { const l = app.songs(); return [['original', tx('Original')], ...(l.length > 1 ? [['shuffle', tx('Shuffle')]] : []), ...l.map((x) => [x.file, x.name])]; };
+      const cut = (t) => (t.length > 24 ? t.slice(0, 23) + '…' : t);
+      const show = () => { const o = opts(); label.setText(cut((o.find((x) => x[0] === app.bgm(kind)) || o[0])[1])); };
+      it.change = (d) => {
+        const o = opts(); if (o.length < 2) return;
+        const i = Math.max(0, o.findIndex((x) => x[0] === app.bgm(kind)));
+        app.setBgm(kind, o[(i + (d || 1) + o.length) % o.length][0]); show(); app.sfx('sfx_menu_move');
+      };
+      it.show = show; show();
     } else {
       // the other Video rows show what the original's dropdowns show: the option at the stored value, translated
       // by TMPDropdownLocalizator; Mode is the screen's state (FullscreenDropdown) and Resolution the screen's
@@ -244,7 +280,7 @@ export class Menu {
     return it;
   }
   openPanel(btn) {
-    const panel = this.panels[btn], items = this.rows[btn], sv = this.scrolls[btn];
+    const panel = this.panels[btn], items = this.rows[btn].filter((it) => it.row.active), sv = this.scrolls[btn];
     this.setPage(null); this.options.setActive(false); panel.setActive(true);
     for (const it of items) it.show && it.show();
     sv.refresh();

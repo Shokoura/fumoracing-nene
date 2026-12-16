@@ -1,0 +1,13 @@
+# Custom music for Touhou Fumo Racing
+#
+# Put your MP3 files in this folder (games/fumoracing/music/), then pick them in the game:
+# Options > Audio > Music > Race Music / Menu Music (Original, Shuffle, or one song).
+#
+# The website can't list a folder, so tell the game which files are here, one of two ways:
+#   1. write their file names below, one per line, or
+#   2. leave this list empty and name the files 1.mp3, 2.mp3, 3.mp3, ... (no gaps).
+#
+# A song shows the title from its MP3 tags, or else its file name. To show another name, add " | " and the name:
+#   my song.mp3 | My Favourite Song
+# Lines that start with # are ignored.
+
