@@ -1,7 +1,7 @@
 // The race HUD (PlayerHUD canvas) and the GlobalHUD overlay, driven like the original scripts:
 // TimeUI, LapsUI, RankUI, SpeedometerUI, WrongWayUI, FallFadeUI, PlayerItemsUI, Indicator / FrontFreeIndicator,
 // TimeTrialsUI / LapTimeUI, and on the GlobalHUD: the starting countdown, MinimapBehaviour, ResultsScreen
-// (ResultPlayerUI + ResultsScoreboard), PauseScreenUI, UnlockedUI, MusicPlayUI and the version text.
+// (ResultPlayerUI + ResultsScoreboard), PauseScreenUI, UnlockedUI and MusicPlayUI (the version text is hidden).
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { UI, loadCanvas } from './ui.js';
 import { tapPrompts, sfxName } from './nav.js';
@@ -84,6 +84,7 @@ export class Hud {
     // the rank text pivots around its centre when it pops (rankchanged)
     n.dot.setActive(false);
     for (const x of [n.start, n.minimap, n.results, n.pause]) x.setActive(false);
+    n.v.setActive(false);   // the version text in the bottom-left corner: hidden on this site
     n.bgm.setAlpha(0);
     this.pauseOpts = ['Resume', 'Restart', 'Quit'].map((nm) => this.g.$('Pause/' + nm));
     tapPrompts(this.g.root, app.input);
