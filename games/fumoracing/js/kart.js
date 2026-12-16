@@ -15,6 +15,7 @@ export const T = {
   radius: 0.8,
   bodyLift: 0.55,    // collision sphere centre above the feet
   stepOffset: 0.5,   // PlayerKart's CharacterController: obstacles lower than this are stepped over
+  skin: 0.08,        // ...give or take its skin width (Unity's default), so a kerb of exactly 0.5 m is climbed too
   originLift: 0.2,   // ...and its capsule (centre 0.8, height 2, radius 0.8) holds the kart's origin this far above the ground
   boostMul: 1.32,
   driftLevels: [0.85, 1.8, 2.9],
@@ -253,7 +254,7 @@ export class Kart {
 
     // ---------- walls ----------
     _c.copy(this.pos); _c.y += T.bodyLift;
-    if (world.wall(_c, T.radius, _n, this.pos.y + T.stepOffset)) {
+    if (world.wall(_c, T.radius, _n, this.pos.y + T.stepOffset + T.skin)) {
       this.pos.x = _c.x; this.pos.z = _c.z; this.pos.y = Math.max(this.pos.y, _c.y - T.bodyLift);
       const vn = this.vel.x * _n.x + this.vel.z * _n.z;      // <0 when driving into the wall
       if (vn < 0) {

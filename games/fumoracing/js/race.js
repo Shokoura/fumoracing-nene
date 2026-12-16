@@ -11,7 +11,13 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const UP = new THREE.Vector3(0, 1, 0);
 const _c = new THREE.Color();
 
-export const DIFFICULTY = { easy: { skill: 0.84, rubber: 0.05 }, normal: { skill: 0.92, rubber: 0.07 }, hard: { skill: 1.0, rubber: 0.09 } };
+// bots: share of their vehicle's top speed, catch-up (+/- this share at most, by their distance to the player), whether
+// they drift through long bends for the drift boost, and how close to the kart's steering limit they take bends
+export const DIFFICULTY = {
+  easy: { skill: 0.92, rubber: 0.06, drift: false, corner: 1.25 },
+  normal: { skill: 0.99, rubber: 0.08, drift: true, corner: 1.1 },
+  hard: { skill: 1.03, rubber: 0.1, drift: true, corner: 1.0 },
+};
 export const ITEM_GIVE_TIME = 2.0;   // PlayerItems._timeItemGive: the roulette runs this long before the item can be used
 const COUNT_DELAY = 0.6;            // grid shown before the first number of the countdown
 const ONLINE_END = 40;              // online: seconds the race goes on after the first player finished
@@ -57,6 +63,12 @@ class Path {
     const d = this.dir[i];
     out.x += -d.z * lateral; out.z += d.x * lateral;      // left of travel direction is (-dz, dx)
     return i;
+  }
+  /** Direction of travel of the line `dist` metres ahead of (idx,t). */
+  yawAhead(idx, t, dist) {
+    let i = idx, rem = dist + t * this.len[i];
+    while (rem > this.len[i]) { rem -= this.len[i]; i = (i + 1) % this.n; }
+    return this.yaw[i];
   }
 }
 
@@ -131,7 +143,10 @@ export class Race {
     this._itemWas = false;
   }
 
-  newAI() { return { offset: (Math.random() - 0.5) * 0.9, wob: Math.random() * 10, stuck: 0, itemWait: 1 + Math.random() * 3, skill: this.diff.skill * (0.95 + Math.random() * 0.07), line: Math.random() }; }
+  newAI() {
+    return { offset: (Math.random() - 0.5) * 0.8, wob: Math.random() * 10, stuck: 0, itemWait: 1 + Math.random() * 3, skill: this.diff.skill * (0.97 + Math.random() * 0.05), line: Math.random(),
+      drift: false, driftT: 0, driftCd: 0, over: 0, chkT: 0, chkP: null };
+  }
 
   /** More racers than the circuit's start positions (Custom Race): further rows behind the last ones. */
   extendGrid(n) {
@@ -419,36 +434,78 @@ export class Race {
   }
 
   // ------------------------------------------------------------------ AI
+  /**
+   * Bots drive like a player: full throttle along the racing line, slowing only as much as the bend ahead needs
+   * (what the kart can still turn at that speed), drifting through long bends and letting go for the drift boost.
+   */
   aiInput(k, h) {
-    const ai = k.ai || (k.ai = { offset: 0, wob: 0, stuck: 0, itemWait: 2, skill: 0.9, line: 0.5 });
-    const path = this.path, v = this._v, v2 = this._v2;
-    const speed = k.speed;
-    const look = clamp(8 + Math.abs(speed) * 0.85, 9, 38);
+    const ai = k.ai || (k.ai = this.newAI());
+    const path = this.path, v = this._v, D = this.diff;
+    const speed = k.speed, vmax = k.vmax || T.vmax, sm = k.steerMul || 1, dr = k.drift;
+    // where the kart is really going (it slides sideways in a drift)
+    const travel = dr.on && speed > 3 ? Math.atan2(k.vel.x, k.vel.z) : k.yaw;
+    const look = clamp(8 + Math.abs(speed) * 0.75, 9, 34);
     ai.wob += h * 0.6;
     const width = path.w[k.wp];
-    const lat = (ai.offset + Math.sin(ai.wob) * 0.18) * Math.min(width, 9) * 0.5;
+    const lat = (ai.offset + Math.sin(ai.wob) * 0.12) * Math.min(width, 9) * 0.4;
     path.ahead(k.wp, k.pathT, look, v, lat);
-    const dx = v.x - k.pos.x, dz = v.z - k.pos.z;
-    const desired = Math.atan2(dx, dz);
-    const diff = wrapPI(desired - k.yaw);
+    const diff = wrapPI(Math.atan2(v.x - k.pos.x, v.z - k.pos.z) - travel);
     let steer = clamp(-diff * 2.2, -1, 1);
-    // upcoming bend
-    const i0 = k.wp, i1 = (k.wp + 1 + (speed > 28 ? 1 : 0)) % path.n, i2 = (k.wp + 3 + (speed > 28 ? 1 : 0)) % path.n;
-    const sev = Math.abs(wrapPI(path.yaw[i2] - path.yaw[i0]));
-    const vmax = k.vmax || T.vmax;
-    let target = vmax * ai.skill * (1 - clamp((sev - 0.22) * 0.95, 0, 0.5));
-    // rubber band relative to the player
+
+    // speed: as fast as the vehicle goes, less where the bend ahead turns more than the kart can at that speed
+    // (steering turns at most (2.15 - speed / top speed) rad/s, js/kart.js; a drift 1.75 rad/s at any speed)
+    let target = vmax * ai.skill;
     const pl = this.player;
-    if (pl && k !== pl && !pl.finished) {
-      const gap = pl.progress - k.progress;           // >0: AI is behind the player
-      target *= 1 + clamp(gap / 14, -1, 1) * (gap > 0 ? this.diff.rubber : this.diff.rubber * 0.8);
+    if (pl && k !== pl && !pl.finished) {             // catch-up, by the distance to the player
+      const gap = pl.progress - k.progress;           // >0: the bot is behind the player
+      target *= 1 + clamp(gap / 12, -1, 1) * (gap > 0 ? D.rubber : D.rubber * 0.7);
     }
-    if (k.surface & 1) target *= 0.7;
-    k.speedScale = clamp(target / vmax, 0.4, 1.2);
+    const drifting = D.drift && (ai.drift || dr.on);
+    for (let dist = 10; dist <= 90; dist += 16) {
+      const turn = Math.abs(wrapPI(path.yawAhead(k.wp, k.pathT, dist) - travel)) * D.corner;
+      if (turn < 0.15) continue;
+      const deff = dist + look * 0.5;                 // the line is cut: the bend starts turning before its corner
+      let vl = 2.15 * sm * deff / (turn + sm * deff / vmax);
+      if (drifting) vl = Math.max(vl, 1.6 * sm * deff / turn);
+      if (vl < target) target = vl;
+    }
+    target = Math.max(target, 9);
+    k.speedScale = clamp(ai.skill * (target > vmax * ai.skill ? target / (vmax * ai.skill) : 1), 0.5, 1.2);
     const accel = speed < target ? 1 : 0;
-    const brake = speed > target * 1.12 ? clamp((speed - target) / 14, 0, 0.8) : 0;
-    // stuck → respawn
+    const brake = speed > target + 1.5 ? clamp((speed - target) / 8, 0.2, 1) : 0;
+
+    // drifts: started where the line turns a lot over the next second or so, steered with the drift's own turn
+    // rate, let go when the bend opens up (or the kart turned past the line)
+    ai.driftCd -= h;
+    if (D.drift) {
+      const bend = wrapPI(path.yawAhead(k.wp, k.pathT, speed * 1.2 + 8) - travel);
+      if (!ai.drift) {
+        const near = wrapPI(path.yawAhead(k.wp, k.pathT, 14) - travel) * Math.sign(bend);   // the bend has begun, the same way
+        if (ai.driftCd <= 0 && k.grounded && speed > 20 && Math.abs(bend) > 0.8 && near > 0.05 && k.pathDist < width * 0.35 && !(k.spin > 0)) {
+          ai.drift = true; ai.driftT = 0; ai.over = 0; steer = bend > 0 ? -1 : 1;
+        }
+      } else {
+        ai.driftT += h;
+        if (dr.on) {
+          const want = clamp(diff * 3, -2, 2) * dr.dir;           // turn rate wanted, + into the drift
+          const rel = clamp((want - 1.2) / 0.55, -1, 1);
+          steer = -rel * dr.dir;
+          ai.over = want < 0.45 ? ai.over + h : 0;                 // turning more than the line, even steering out
+          const ahead = wrapPI(path.yawAhead(k.wp, k.pathT, 14) - travel) * dr.dir;
+          if (ai.over > 0.12 || (ahead < 0.25 && dr.level > 0) || ahead < 0 || dr.t > 3.6 || k.pathDist > width * 0.7) { ai.drift = false; ai.driftCd = 0.8; }
+        } else if (ai.driftT > 0.35) { ai.drift = false; ai.driftCd = 0.6; }   // it did not start
+        else steer = bend > 0 ? -1 : 1;                             // steer hard into the bend to start it
+      }
+    } else ai.drift = false;
+
+    // stuck (against a wall, in a ditch) → back on the line
     if (Math.abs(speed) < 1.8 && k.hold <= 0 && k.fallT <= 0 && k.spin <= 0 && k.cheatMul > 0) { ai.stuck += h; if (ai.stuck > 2.4) { ai.stuck = 0; k.respawn(); } } else ai.stuck = Math.max(0, ai.stuck - h * 2);
+    ai.chkT += h;
+    if (ai.chkT > 4) {
+      const moved = ai.chkP === null ? 99 : (k.progress - ai.chkP) * path.len[k.wp];
+      if (moved < 10 && k.hold <= 0 && k.fallT <= 0 && k.cheatMul > 0 && !k.finished) { k.respawn(); ai.drift = false; }
+      ai.chkT = 0; ai.chkP = k.progress;
+    }
     // items
     if (k.item && !k.finished && !(k.itemLock > 0)) {
       ai.itemWait -= h;
@@ -463,7 +520,7 @@ export class Race {
         if (fire) { this.useItem(k, behind); ai.itemWait = 2 + Math.random() * 3; }
       }
     }
-    return { steer, accel, brake, drift: false };
+    return { steer, accel, brake, drift: ai.drift };
   }
 
   nearestBehind(k, maxD) {
