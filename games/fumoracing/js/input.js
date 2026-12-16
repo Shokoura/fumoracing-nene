@@ -2,8 +2,9 @@
 //   arrows: navigate / steer        Z: accept / accelerate      X: cancel / brake
 //   C: jump (hold to drift)         Space: use item             Left Ctrl: look behind
 //   V: change camera                Esc: pause
-// Gamepads use the usual layout. On touch screens the race shows on-screen buttons (#touch), and
-// menus are tapped directly (see nav.js); those are the only additions to the original controls.
+// Gamepads use the usual layout. On touch screens the race shows on-screen controls (#touch, wired in main.js): a steering
+// pad, Drift, Item, Brake and Pause, and the kart accelerates by itself until a key or a gamepad is used; menus are tapped
+// directly (see nav.js). Those are the only additions to the original controls.
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 const KEYS = {
@@ -35,16 +36,23 @@ export class Input {
     this.repeat = { a: null, t: 0 };
     this.isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
     this.stick = 0; // touch steering (-1..1)
+    this.touchDrive = this.isTouch; // driving with the on-screen controls: the kart accelerates unless braking
     addEventListener('keydown', (e) => {
       if (typing(e)) return;   // (the room code field of the online menu)
+      this.touchDrive = false;
       if (GAME_KEYS.has(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code); this.tapped.add(e.code);
     });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); });
     addEventListener('blur', () => { this.keys.clear(); this.tapped.clear(); for (const k in this.virtHold) this.virtHold[k] = false; this.stick = 0; });
-    // right click is Cancel, like in the original
-    addEventListener('contextmenu', (e) => { e.preventDefault(); this.press('cancel'); });
+    // right click is Cancel, like in the original; a long press on a touch screen is not
+    let lastPointer = 'mouse';
+    addEventListener('pointerdown', (e) => {
+      lastPointer = e.pointerType;
+      if (e.pointerType === 'touch') this.touchDrive = true; else if (e.pointerType === 'mouse') this.touchDrive = false;
+    }, { capture: true, passive: true });
+    addEventListener('contextmenu', (e) => { e.preventDefault(); if ((e.pointerType || lastPointer) === 'mouse') this.press('cancel'); });
   }
 
   /** one-shot press of an action (tap on a prompt, mouse click...) */
@@ -64,6 +72,7 @@ export class Input {
     const p = this._pad();
     const ax = p ? (p.axes[0] || 0) : 0, ay = p ? (p.axes[1] || 0) : 0;
     this.padSteer = Math.abs(ax) > 0.15 ? ax : 0;
+    if (p && this.touchDrive && (this.padSteer || p.buttons.some((b) => b && b.value > 0.5))) this.touchDrive = false;
     for (const a of Object.keys(KEYS)) {
       let on = KEYS[a].some((k) => this.keys.has(k) || this.tapped.has(k)) || !!this.virtHold[a];
       if (p) {
@@ -97,7 +106,7 @@ export class Input {
     const trig = (i) => (pad && pad.buttons[i] ? pad.buttons[i].value : 0);
     return {
       steer: clamp(steer, -1, 1),
-      accel: this.held.accel ? 1 : trig(7),
+      accel: this.held.accel || (this.touchDrive && !this.held.brake) ? 1 : trig(7),
       brake: this.held.brake ? 1 : trig(6),
       drift: !!this.held.jump, jump: this.hits.jump,
       item: this.hits.item, behind: !!this.held.behind, view: this.hits.view, pause: this.hits.pause,

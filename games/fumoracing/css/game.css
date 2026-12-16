@@ -13,31 +13,33 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; touch-
 #loadtxt { position: fixed; left: 0; right: 0; top: calc(50% + 155px * var(--k, 1)); z-index: 20; transform: translateY(-50%); text-align: center; pointer-events: none;
   font-family: Alphakind, sans-serif; font-size: calc(104px * var(--k, 1)); color: #fff; -webkit-text-stroke: calc(7px * var(--k, 1)) #000; paint-order: stroke fill; letter-spacing: .01em; }
 
-/* touch controls, drawn like the game's key prompts */
-#touch { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
-#touch button { pointer-events: auto; touch-action: none; border: 0; padding: 0; margin: 0; background: none; color: #d8d8d8; font-family: Alphakind, sans-serif; opacity: .5; }
-#touch button.on { opacity: .9; transform: scale(.94); }
-#touch .pad { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: flex-end; }
-#touch .pad.l { left: calc(18px + env(safe-area-inset-left)); }
-#touch .pad.r { right: calc(18px + env(safe-area-inset-right)); display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; gap: 10px; }
-#touch .key { width: 84px; height: 84px; box-sizing: border-box; border-radius: 14px; border: 6px solid #1b1b1b; background: linear-gradient(#5d5d5d, #4b4b4b); box-shadow: inset 0 -5px 0 #3b3b3b; font-size: 34px; line-height: 1; }
-#touch .key.arrow { width: 96px; height: 96px; font-size: 38px; }
-#touch .spr { width: 84px; height: 84px; background-size: contain; background-repeat: no-repeat; background-position: center; }
-#touch .spr.z { background-image: url(../assets/ui/spr/Z_Key_Dark.webp); width: 100px; height: 100px; }
-#touch .spr.x { background-image: url(../assets/ui/spr/X_Key_Dark.webp); }
-#touch .spr.space { background-image: url(../assets/ui/spr/Space_Key_Dark.webp); }
-#touch .esc { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(50% - 32px); width: 64px; height: 44px; font-size: 16px; border-width: 4px; border-radius: 10px; }
-@media (max-height: 420px) {
-  #touch .key, #touch .spr { width: 66px; height: 66px; font-size: 26px; }
-  #touch .key.arrow { width: 76px; height: 76px; font-size: 30px; }
-  #touch .spr.z { width: 78px; height: 78px; }
-  #touch .esc { width: 56px; height: 38px; font-size: 14px; }
-}
+/* touch controls (not in the original): sized from the screen's short side, in the game's dark key colours */
+#touch { --s: clamp(70px, 25vmin, 118px); --m: 16px; position: fixed; inset: 0; z-index: 45; pointer-events: none; font-family: Alphakind, sans-serif; color: #eee; }
+#touch .steer, #touch .btn { position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box; border: 4px solid rgba(20, 20, 20, .55); background: rgba(70, 70, 70, .42); -webkit-text-stroke: 3px #1b1b1b; paint-order: stroke fill; }
+#touch .steer { left: calc(var(--m) + env(safe-area-inset-left)); bottom: calc(var(--m) + env(safe-area-inset-bottom)); width: calc(var(--s) * 2.1); height: var(--s); border-radius: calc(var(--s) / 2); display: flex; }
+#touch .steer span { flex: 1; display: grid; place-items: center; font-size: calc(var(--s) * .38); border-radius: calc(var(--s) / 2); opacity: .7; }
+#touch .steer span.on { background: rgba(255, 255, 255, .22); opacity: 1; }
+#touch .btn { padding: 0; margin: 0; border-radius: 50%; display: grid; place-items: center; color: #eee; font: inherit; }
+#touch .btn b { font-weight: normal; font-size: calc(var(--s) * .2); text-transform: uppercase; letter-spacing: .02em; }
+#touch .btn.on { background: rgba(255, 255, 255, .3); transform: scale(.94); }
+#touch .drift { width: calc(var(--s) * 1.05); height: calc(var(--s) * 1.05); right: calc(var(--m) + env(safe-area-inset-right)); bottom: calc(var(--m) + env(safe-area-inset-bottom)); }
+#touch .drift b { font-size: calc(var(--s) * .23); }
+#touch .item { width: calc(var(--s) * .8); height: calc(var(--s) * .8); right: calc(var(--m) + var(--s) * 1.2 + env(safe-area-inset-right)); bottom: calc(var(--m) + var(--s) * .35 + env(safe-area-inset-bottom)); }
+#touch .item i { position: absolute; inset: 14%; background: center / contain no-repeat; opacity: 0; }
+#touch .item.ready { border-color: rgba(255, 214, 102, .85); }
+#touch .item.ready i { opacity: 1; }
+#touch .item.ready b { display: none; }
+#touch .brake { width: calc(var(--s) * .7); height: calc(var(--s) * .7); right: calc(var(--m) + var(--s) * .15 + env(safe-area-inset-right)); bottom: calc(var(--m) + var(--s) * 1.2 + env(safe-area-inset-bottom)); }
+#touch .brake b { font-size: calc(var(--s) * .17); }
+#touch.idle .steer, #touch.idle .btn:not(.pause) { opacity: .35; }   /* a keyboard or gamepad is driving */
+/* placed beside the lap counter by js/main.js */
+#touch .pause { width: 44px; height: 40px; border-radius: 10px; border-width: 3px; top: calc(10px + env(safe-area-inset-top)); right: 50%; display: flex; gap: 6px; justify-content: center; align-items: center; }
+#touch .pause i { width: 6px; height: 16px; background: #eee; border-radius: 1px; box-shadow: 0 0 0 2px #1b1b1b; }
 
 #rotate { position: fixed; inset: 0; z-index: 200; background: #000; color: #fff; display: grid; place-items: center; font: 20px Alphakind, sans-serif; text-align: center; padding: 24px; }
 
 /* admin cheats (js/admin.js): not in the original game, shown to the site's administrators only */
-.admbtn { position: fixed; z-index: 60; left: calc(6px + env(safe-area-inset-left)); top: 50%; width: 38px; height: 38px; margin-top: -19px; padding: 8px; box-sizing: border-box;
+.admbtn { position: fixed; z-index: 60; left: calc(6px + env(safe-area-inset-left)); top: 40%; width: 38px; height: 38px; margin-top: -19px; padding: 8px; box-sizing: border-box;
   border: 2px solid rgba(255, 255, 255, .5); border-radius: 50%; background: rgba(18, 18, 24, .5); color: #fff; opacity: .5; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .admbtn svg { display: block; width: 100%; height: 100%; }
 .admbtn:hover, .admbtn.on { opacity: 1; }

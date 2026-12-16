@@ -414,7 +414,7 @@ function updateRace(dt) {
   raceEvents();
   raceCam.update(dt, { behind: inp.behind, view: inp.view });
   if (raceFx && drawing) raceFx.update(dt, camera);
-  hud.update(dt);
+  hud.update(dt); updateTouch();
   if (!paused) audio.updateEngine(clamp(Math.abs(P.speed) / (P.vmax || 40), 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
   const scene = UI.data.Circuits[game.circuits[game.idx]]._scene;
   // FullPower: its own music while the star lasts
@@ -610,16 +610,74 @@ function onlineLost(text) {
 }
 
 // ------------------------------------------------------------------ touch controls (the only addition to the original's controls)
-function setTouch(on) { $('#touch').hidden = !(on && isTouch); }
-for (const b of document.querySelectorAll('#touch [data-h]')) {
+// A steering pad (slide a thumb across it: the arrows are full lock, nearer the middle turns gently), Drift (C: jump, hold
+// to drift), Item (Space), Brake (X) and Pause (Esc). The kart accelerates by itself while driving by touch (js/input.js).
+const touchEl = $('#touch'), steerPad = touchEl.querySelector('.steer'), itemBtn = touchEl.querySelector('.item');
+const [steerL, steerR] = steerPad.children;
+let touchLabels = false, touchItem = null, steerId = null;
+function setTouch(on) {
+  on = !!on && isTouch;
+  if (!on) {
+    input.stick = 0; steerId = null; input.hold('jump', false); input.hold('brake', false);
+    for (const b of touchEl.querySelectorAll('.on')) b.classList.remove('on');
+  }
+  touchEl.hidden = !on;
+  if (on) layoutTouch();
+}
+/** the HUD moves out from under the controls, and the pause button goes beside the lap counter */
+function layoutTouch() {
+  if (touchEl.hidden || !hud.race) return;
+  if (!touchLabels) {
+    touchLabels = true;
+    touchEl.querySelector('.brake b').textContent = tx('Brake');
+    touchEl.querySelector('.item b').textContent = tx('Item');
+    touchEl.querySelector('.drift b').textContent = tx('Drift');
+  }
+  hud.touchLayout(steerPad.getBoundingClientRect());
+  const r = hud.lapsBox(), pz = touchEl.querySelector('.pause');
+  pz.style.right = Math.round(innerWidth - r.left + 10) + 'px';
+  pz.style.top = Math.round(Math.max(8, r.top + r.height / 2 - 20)) + 'px';
+}
+addEventListener('resize', () => requestAnimationFrame(layoutTouch));
+/** per frame in a race: the item button shows the item in hand; the controls fade while a keyboard or gamepad drives */
+function updateTouch() {
+  if (touchEl.hidden) return;
+  const it = hud.item, id = it && it.state === 'ready' ? it.id : null;
+  if (id !== touchItem) {
+    touchItem = id;
+    const d = id && UI.data.Items[id], key = d && typeof d._sprite === 'string' ? d._sprite.replace(/^spr:/, '') : null;
+    itemBtn.classList.toggle('ready', !!key); itemBtn.firstElementChild.style.backgroundImage = key ? `url(${UI.url(key)})` : '';
+  }
+  touchEl.classList.toggle('idle', !input.touchDrive);
+}
+function steerAt(e) {
+  const r = steerPad.getBoundingClientRect(), dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2), a = Math.abs(dx);
+  input.stick = Math.sign(dx) * (a < 0.1 ? 0 : Math.min(1, (a - 0.1) / 0.4));
+  steerL.classList.toggle('on', dx < -0.1); steerR.classList.toggle('on', dx > 0.1);
+}
+steerPad.addEventListener('pointerdown', (e) => {
+  e.preventDefault(); if (steerId !== null) return;
+  steerId = e.pointerId; unlockAudio(); input.touchDrive = true;
+  try { steerPad.setPointerCapture(e.pointerId); } catch { /* */ }
+  steerAt(e);
+});
+steerPad.addEventListener('pointermove', (e) => { if (e.pointerId === steerId) { e.preventDefault(); steerAt(e); } });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  steerPad.addEventListener(ev, (e) => {
+    if (e.pointerId !== steerId) return;
+    steerId = null; input.stick = 0; steerL.classList.remove('on'); steerR.classList.remove('on');
+  });
+}
+for (const b of touchEl.querySelectorAll('[data-h]')) {
   const a = b.dataset.h;
-  const down = (e) => { e.preventDefault(); unlockAudio(); b.classList.add('on'); input.hold(a, true); try { b.setPointerCapture(e.pointerId); } catch { /* */ } };
+  const down = (e) => { e.preventDefault(); unlockAudio(); input.touchDrive = true; b.classList.add('on'); input.hold(a, true); try { b.setPointerCapture(e.pointerId); } catch { /* */ } };
   const up = (e) => { e.preventDefault(); b.classList.remove('on'); input.hold(a, false); };
   b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
 }
-for (const b of document.querySelectorAll('#touch [data-p]')) {
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); input.press(b.dataset.p); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120); });
+for (const b of touchEl.querySelectorAll('[data-p]')) {
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); unlockAudio(); input.touchDrive = true; input.press(b.dataset.p); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120); });
 }
+touchEl.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); });
 
 // ------------------------------------------------------------------ main loop
 let last = performance.now(), fAcc = 0, fN = 0, splashT = 0, drawing = true;

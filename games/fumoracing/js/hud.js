@@ -2,6 +2,7 @@
 // TimeUI, LapsUI, RankUI, SpeedometerUI, WrongWayUI, FallFadeUI, PlayerItemsUI, Indicator / FrontFreeIndicator,
 // TimeTrialsUI / LapTimeUI, and on the GlobalHUD: the starting countdown, MinimapBehaviour, ResultsScreen
 // (ResultPlayerUI + ResultsScoreboard), PauseScreenUI, UnlockedUI and MusicPlayUI (the version text is hidden).
+// On touch screens some parts move out from under the on-screen controls (touchLayout).
 import * as THREE from '../assets/vendor/three.module.min.js';
 import { UI, loadCanvas } from './ui.js';
 import { tapPrompts, sfxName } from './nav.js';
@@ -153,7 +154,34 @@ export class Hud {
     this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
   }
 
+  /**
+   * Touch screens (not in the original, which has no on-screen controls): moves the HUD out from under the controls.
+   * pad: the steering pad's box (bottom left); the position (or the Time Trials lap times) goes above it, the speedometer
+   * to the bottom centre with the rear warnings above it, and the minimap, smaller, below the lap counter, clear of the
+   * buttons on the right. null puts everything back.
+   */
+  touchLayout(pad) {
+    const n = this.n, nodes = [n.rankbg, n.lapTimes, n.speedGroup, n.rear[0].parent, n.minimap];
+    this._home ||= new Map(nodes.map((x) => [x, { r: x.r.slice(), s: x.s.slice() }]));
+    for (const [x, o] of this._home) { x.r.splice(0, 10, ...o.r); x.s = o.s.slice(); x.place(); }
+    if (!pad) return;
+    const k = this.cv.scale, above = (innerHeight - pad.top) / k + 12;   // canvas units from the bottom edge
+    const move = (x, ax, ay, px, py) => { x.r[0] = x.r[2] = ax; x.r[1] = x.r[3] = ay; x.r[4] = px; x.r[5] = py; x.place(); };
+    move(n.rankbg, 0, 0, n.rankbg.r[4], above + n.rankbg.r[7] / 2);
+    move(n.lapTimes, 0.5, 0, n.lapTimes.r[4], above + n.lapTimes.r[7] / 2);
+    move(n.speedGroup, 0.5, 0, 60, n.speedGroup.r[5]);          // its box drawn centred
+    move(n.rear[0].parent, 0.5, 0, 0, 135);
+    const mm = n.minimap, f = 0.75, size = mm.r[6] * f;            // below the lap counter (whose box ends 108.6 below the top)
+    mm.setScale(f); move(mm, 1, 1, -32 - size, -116.6 - size);
+  }
+  /** the lap counter's box on the screen, without its animation (the touch screens' pause button goes beside it) */
+  lapsBox() {
+    const r = this.n.lapsbg.r, k = this.cv.scale;   // anchored top right
+    return { left: innerWidth + (r[4] - r[6] * r[8]) * k, top: -(r[5] + r[7] * (1 - r[9])) * k, height: r[7] * k };
+  }
+
   end() {
+    this.touchLayout(null);
     this.cv.show(false); this.n.minimap.setActive(false); this.n.start.setActive(false);
     for (const d of this.dots || []) d.node.remove(); this.dots = [];
     this.race = null;

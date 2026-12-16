@@ -143,14 +143,28 @@ The keyboard and gamepad bindings are the original's. The touch controls are the
 | | Keyboard | Gamepad | Touch |
 |---|---|---|---|
 | Menus | arrows, Z accept, X / Esc back | d-pad or left stick, A accept, B back | tap the buttons |
-| Steer | Left / Right | left stick / d-pad | ◀ ▶ |
-| Accelerate | Z | A / RT | Z button |
-| Brake / reverse | X | B / LT | X button |
-| Jump (hold to drift) | C | LB / RB | C button |
-| Use item | Space | X / Y | Space button |
+| Steer | Left / Right | left stick / d-pad | the steering pad, bottom left |
+| Accelerate | Z | A / RT | automatic |
+| Brake / reverse | X | B / LT | Brake |
+| Jump (hold to drift) | C | LB / RB | Drift |
+| Use item | Space | X / Y | Item |
 | Look behind | Left Ctrl | – | – |
 | Change camera (first person) | V | Back / View | – |
-| Pause | Esc | Start | Esc button |
+| Pause | Esc | Start | the pause button, top right |
+
+The touch controls, for phones and tablets:
+
+* The steering pad is one wide button for the left thumb. Each arrow is full lock; nearer the middle the kart
+  turns gently, and the thumb can slide from one side to the other without lifting.
+* The kart accelerates by itself while you drive by touch; holding Brake slows it down, then reverses. Drift
+  (jump, hold to drift) is the big button in the corner, Item is to its left and shows the item in hand, Brake
+  is above Drift.
+* So nothing is hidden under a thumb, the HUD moves on touch screens: the position (or the Time Trials lap
+  times) goes above the steering pad, the speedometer to the bottom centre, and the minimap, a little smaller,
+  below the lap counter.
+* A keyboard or gamepad takes over as soon as it is used: the kart stops accelerating by itself and the touch
+  controls fade until the screen is touched again.
+* The buttons' words are in `custom.json` ("Drift", "Item", "Brake") like the game's other texts.
 
 On phones the game asks to be turned sideways, the race pauses when the tab is hidden, and the first tap
 starts the sound (browsers allow audio only after a gesture, hence the "Click or press a key" line on the
@@ -210,7 +224,8 @@ Known approximations and gaps:
   its vertical field of view, up to 90°, so the track stays in view.
 * Online play, the Online menu's three buttons, the lobby (the other players in the selection screen's P2-P4
   boxes), its banner and its dialogs are additions; the original has no online mode to compare with.
-* Looking behind and changing the camera have no touch buttons.
+* The touch controls (see Controls) are additions, and so is moving the HUD out from under them on touch
+  screens. Looking behind and changing the camera have no touch buttons.
 * The loading scene's fumo only bobs (its exact animation is approximated).
 * The off-screen racer indicators are placed approximately.
 * The particle systems (menu diorama, circuits, selection backdrop) are simulated on the CPU with the original's

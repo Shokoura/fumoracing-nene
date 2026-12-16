@@ -15,16 +15,14 @@
 <!-- loading scene text -->
 <div id="loadtxt" hidden>LOADING</div>
 
-<!-- on-screen controls for touch screens: the original's keys (Z accelerate, X brake, C jump / drift, Space item, Esc pause) -->
+<!-- on-screen controls for touch screens (not in the original, which has none): a steering pad to slide a thumb across,
+     Drift (the C key: jump, hold to drift), Item (Space), Brake (X) and Pause (Esc); the kart accelerates by itself (js/main.js) -->
 <div id="touch" hidden>
-  <div class="pad l"><button data-h="left" aria-label="Left" class="key arrow">&#9664;</button><button data-h="right" aria-label="Right" class="key arrow">&#9654;</button></div>
-  <div class="pad r">
-    <button data-p="item" aria-label="Item (Space)" class="spr space"></button>
-    <button data-h="jump" aria-label="Jump / drift (C)" class="key">C</button>
-    <button data-h="brake" aria-label="Brake (X)" class="spr x"></button>
-    <button data-h="accel" aria-label="Accelerate (Z)" class="spr z"></button>
-  </div>
-  <button data-p="pause" aria-label="Pause (Esc)" class="key esc">Esc</button>
+  <div class="steer" aria-label="Steer"><span class="l">&#9664;</span><span class="r">&#9654;</span></div>
+  <button data-h="brake" class="btn brake"><b>Brake</b></button>
+  <button data-p="item" class="btn item"><i></i><b>Item</b></button>
+  <button data-h="jump" class="btn drift"><b>Drift</b></button>
+  <button data-p="pause" class="btn pause" aria-label="Pause"><i></i><i></i></button>
 </div>
 
 <!-- bootstrap scene -->
