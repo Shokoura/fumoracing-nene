@@ -106,11 +106,9 @@ function serve(port, relay) {
   if (!(ai[0] > 20 && ai[1] > 20)) fail('the AI karts do not drive on both screens: ' + ai);
   await A.shot('online_raceA.png'); await B.shot('online_raceB.png');
   // Bob throws an ofuda: it flies on Alice's screen too
-  const before = await A.evaluate(() => window.__race.projectiles.length);
   await B.evaluate(() => { const r = window.__race, P = r.player; P.item = 'Ofuda'; P.itemLock = 0; r.useItem(P); });
-  await A.waitForTimeout(1500);
-  const after = await A.evaluate(() => window.__race.projectiles.length);
-  if (!(after > before)) fail("Bob's item did not reach Alice's screen");
+  const thrown = await A.waitForFunction(() => window.__race.projectiles.some((q) => q.d.id === 'Ofuda' && q.owner.name === 'Bob'), null, { timeout: 8000 }).then(() => true, () => false);
+  if (!thrown) fail("Bob's item did not reach Alice's screen");
   // Alice finishes, then Bob: the others have the end timer; both see their results
   await A.keyboard.up('KeyZ'); await B.keyboard.up('KeyZ');
   await A.evaluate(() => window.__race.queue.push(() => window.__race.kartFinished(window.__race.player)));

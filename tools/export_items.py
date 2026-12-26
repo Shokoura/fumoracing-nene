@@ -9,20 +9,23 @@ from PIL import Image
 from sg import *
 from export_models import Pack
 
-# item asset -> projectile prefab data (values read from the game's prefabs; speed 'force' in the asset is km/h)
+# item asset -> projectile prefab data (values read from the game's prefabs; the assets' throw forces are m/s: the velocity
+# the prefab moves with). r: its TriggerHurt radius in metres, stun: _damageDuration where the prefab sets one.
+# move 'seek' = OfudaBehaviour (fly/hover: _flyHeight/_targetHeight, fuse: _timeBeforeExplosion, first: _seeksFirst),
+# ghost = no collider, reverse = InsanityBehaviour's _efffectDuration, blast = the explosion's radius, lob = thrown in an arc
 PROJ = {
- 'YellowStar':    dict(model='star', color=[1, .86, .15], gravity=25, stick=45, bounce=0, destroy=1, life=6, owner=0),
- 'BlueStar':      dict(model='star', color=[.3, .55, 1], gravity=25, stick=45, bounce=0, destroy=1, life=6, owner=0),
- 'YinYang':       dict(model='yinyang', tex='pink', gravity=25, stick=45, bounce=1, destroy=0, life=6, owner=1),
- 'YinYang2':      dict(model='yinyang', tex='cyan', gravity=25, stick=45, bounce=1, destroy=0, life=6, owner=1),
- 'YinYangHoming': dict(model='yinyang', tex='violet', gravity=25, stick=50, bounce=0, destroy=0, life=6, owner=0, homing=3, waypoint=15, dist=50, turn=0),
- 'YinYangHoming2':dict(model='yinyang', tex='blue', gravity=25, stick=50, bounce=0, destroy=0, life=6, owner=0, homing=3, waypoint=15, dist=50, turn=0),
- 'SanaeSnakes':   dict(model='snake', gravity=50, stick=50, bounce=0, destroy=0, life=8, owner=0, homing=3, waypoint=8, dist=50, turn=16),
- 'Shangai':       dict(model='shangai', gravity=15, stick=50, bounce=0, destroy=0, life=7, owner=0, homing=2, waypoint=7, dist=55, turn=7),
- 'FantasySeal':   dict(model='ball', color=[1, .3, .35], gravity=0, stick=0, bounce=0, destroy=0, life=35, owner=0, dist=25),
- 'Insanity':      dict(model='ball', color=[.95, .2, .9], gravity=0, stick=0, bounce=0, destroy=0, life=35, owner=0, dist=25),
- 'RockThrow':     dict(model='rock', color=[.5, .47, .44], gravity=25, stick=0, bounce=0, destroy=0, life=12, owner=0),
- 'Ofuda':         dict(model='ofuda', color=[1, 1, 1], gravity=0, stick=0, bounce=0, destroy=0, life=35, owner=0, homing=6, dist=60),
+ 'YellowStar':    dict(model='star', color=[1, .86, .15], gravity=25, stick=45, bounce=0, destroy=1, life=6, owner=0, r=1.1),
+ 'BlueStar':      dict(model='star', color=[.3, .55, 1], gravity=25, stick=45, bounce=0, destroy=1, life=6, owner=0, r=1.1),
+ 'YinYang':       dict(model='yinyang', tex='pink', gravity=25, stick=45, bounce=1, destroy=0, life=6, owner=1, r=1.5),
+ 'YinYang2':      dict(model='yinyang', tex='cyan', gravity=25, stick=45, bounce=1, destroy=0, life=6, owner=1, r=1.5),
+ 'YinYangHoming': dict(model='yinyang', tex='violet', gravity=25, stick=50, bounce=0, destroy=0, life=6, owner=0, r=1.5, homing=3, waypoint=15, dist=50),
+ 'YinYangHoming2':dict(model='yinyang', tex='blue', gravity=25, stick=50, bounce=0, destroy=0, life=6, owner=0, r=1.5, homing=3, waypoint=15, dist=50),
+ 'SanaeSnakes':   dict(model='snake', gravity=50, stick=50, bounce=0, destroy=0, life=8, owner=0, r=1.5, homing=3, waypoint=8, dist=50),
+ 'Shangai':       dict(model='shangai', gravity=15, stick=50, bounce=0, destroy=0, life=7, owner=0, r=1.1, stun=1.6, homing=2, waypoint=7, dist=55),
+ 'FantasySeal':   dict(model='ball', color=[1, .3, .35], move='seek', life=60, dist=50, fly=5, hover=1, fuse=1.5, stun=1.1),
+ 'Insanity':      dict(model='ball', color=[.95, .2, .9], ghost=1, life=60, owner=0, r=1.5, homing=60, waypoint=35, dist=60, reverse=6),
+ 'RockThrow':     dict(model='rock', color=[.5, .47, .44], gravity=50, stick=0, bounce=0, destroy=1, life=10, owner=0, r=1.5, lob=1, blast=12.5, stun=1.6),
+ 'Ofuda':         dict(model='ofuda', color=[1, 1, 1], move='seek', first=1, life=60, dist=50, fly=5, hover=1, fuse=5, stun=1.75),
 }
 KIND = {'BoostItem': 'boost', 'BombItem': 'bomb', 'ItemThrow': 'throw', 'OfudaItem': 'ofuda', 'FrogItem': 'frog',
         'ShieldItemData': 'shield', 'MeleeData': 'melee', 'FullPowerItem': 'fullpower', 'WindBoostItem': 'wind'}

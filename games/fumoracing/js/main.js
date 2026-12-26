@@ -440,7 +440,8 @@ function raceEvents() {
       case 'pickup': hud.itemGiven(e.item); break;
       case 'useitem': audio.sfx(items.sfx(e.item), { vol: mine ? 1 : 0.5, group: 'item' }); break;
       case 'star': if (e.kart === P) { fpMusic = 1; playMusic('FullPower', { restart: true, toast: false }); } break;
-      case 'frogged': audio.sfx('sfx_frog', { vol: mine ? 1 : 0.5, group: 'item' }); break;
+      case 'insane': if (e.kart === P && P.reversed > 0) hud.insane(true); audio.sfx('sfx_warning', { vol: mine ? 1 : 0.4, group: 'item' }); break;
+      case 'frogged': audio.sfx('sfx_bnuuy', { vol: mine ? 1 : 0.5, group: 'item' }); break;
       case 'explode': audio.sfx('sfx_bomb', { vol: clamp(1 - e.pos.distanceTo(P.pos) / 120, 0.1, 1), group: 'explosion' }); break;
       case 'kartHit': case 'hit': audio.sfx('sfx_hit', { vol: mine ? 1 : 0.45 }); break;
       case 'bump': audio.sfx('sfx_hit', { vol: 0.35, rate: 1.6 }); break;

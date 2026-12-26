@@ -2,7 +2,8 @@
 """Export the original uGUI canvases (menus, selection, HUD) for js/ui.js.
 
 usage (from the folder that holds the extracted game, like the other tools):
-  export_ui.py <out dir>   e.g. games/fumoracing/assets/ui
+  export_ui.py <out dir> [canvas...]   e.g. games/fumoracing/assets/ui; with canvas names, only those canvases, their
+                                       sprites, materials and animators are added to what the folder holds
 
 Writes
   <name>.json     one canvas: reference resolution + node tree (rect transforms, images, TMP texts,
@@ -21,20 +22,23 @@ from anim import export_controller
 SCENES = {'splash': 'CAB-edf3f39ce0ae464a6a283512940abb73', 'menu2': 'CAB-8326f10f0239423fb572b2090b92a682',
           'selection': 'CAB-5e43c37aedd5f1668cc0cf68a4e47045', 'translations': 'CAB-99cd9c1082e3c0abea588264beb0e690',
           'ceremony': 'CAB-b21d65a8e3c6822e8c0e0dce900aa848'}
-CANVASES = [  # out name, ('scene', scene) | ('prefab', container regex), root object name (scenes)
+CANVASES = [  # out name, ('scene', scene) | ('prefab', container regex) | ('child', name): a prefab the game puts on the HUD, root object name (scenes)
     ('splash', ('scene', 'splash'), 'Canvas'),
     ('menu', ('scene', 'menu2'), 'Canvas'),
     ('selection', ('scene', 'selection'), 'Canvas'),
     ('ceremony', ('scene', 'ceremony'), 'Canvas'),
     ('hud', ('prefab', r'Prefabs/HUD\.prefab$'), None),
     ('globalhud', ('prefab', r'Prefabs/GlobalHUD\.prefab$'), None),
+    ('insanity', ('child', 'ReisenInsanity'), None),   # InsanityBehaviour._ui
 ]
-DROP = {'testbg', 'testbg (1)', 'testbg (2)', 'FRConsole', 'testimage'}  # editor-only leftovers
+DROP = {'testbg', 'testbg (1)', 'testbg (2)', 'FRConsole', 'testimage',  # editor-only leftovers
+        'ReisenInsanity (1)'}  # a vignette the game never switches on
 DATA_DIRS = ('Characters', 'Vehicles', 'VehicleStats', 'Items', 'Circuits', 'Cups', 'Skins', 'MusicRoomEntry', 'Music', 'GameModes')
 EXTRA_SPRITES = r'^(Icon\d+_\w+|icon_\w+|meiling|miko|remilia|satori|aya|reimuicon|reisenicon|Z_Key_Dark|X_Key_Dark|C_Key_Dark|Space_Key_Dark|Esc_Key_Dark|Enter_Key_Dark|Ctrl_Key_Dark|V_Key_Dark|Arrow_\w+_Key_Dark|XboxOne_[ABXY]|XboxOne_Menu|keyboard\.\w+|xboxcontroller\.\w+|wrongway|itembox\w*|place|laps|time|speed\w*|Knob|arrowdown)$'
 
 load_all()
 out_dir = sys.argv[1]
+ONLY = sys.argv[2:]
 os.makedirs(os.path.join(out_dir, 'spr'), exist_ok=True)
 
 
@@ -478,11 +482,25 @@ def scene_roots(sf):
     return roots
 
 
+def saved(name):
+    return json.load(open(os.path.join(out_dir, name + '.json')))
+
+
+if ONLY:
+    SPR_META.update(saved('sprites')); MATS.update(saved('mats')); ANIMS.update(saved('anims'))
 for name, (kind, src), root_name in CANVASES:
+    if ONLY and name not in ONLY:
+        continue
     if kind == 'scene':
         sf = REG[SCENES[src]]
         bf = bundle_of(sf)
         pid = [p for n_, p in scene_roots(sf) if n_ == root_name][0]
+    elif kind == 'child':
+        for bn, (env, bf) in BUNDLES.items():
+            hit = [(o.assets_file, c['component']['m_PathID']) for o in env.objects if o.type.name == 'GameObject'
+                   for g in [o.read_typetree()] if g['m_Name'] == src for c in g['m_Component'][:1]]
+            if hit:
+                sf, pid = hit[0]; break
     else:
         sf = bf = pid = None
         for bn, (env, bfx) in BUNDLES.items():
@@ -497,8 +515,15 @@ for name, (kind, src), root_name in CANVASES:
             if pid:
                 break
     tree, info = build_canvas(sf, bf, pid)
+    if kind == 'child':   # drawn on the HUD's canvas: same reference resolution
+        info = {k: v for k, v in saved('hud').items() if k not in ('name', 'root')}; tree = {'n': 'HUD', 'k': [tree]}
     json.dump({'name': name, **info, 'root': tree}, open(os.path.join(out_dir, name + '.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
     print('canvas', name, info, os.path.getsize(os.path.join(out_dir, name + '.json')))
+
+if ONLY:
+    for n_, t_ in (('sprites', SPR_META), ('mats', MATS), ('anims', ANIMS)):
+        json.dump(t_, open(os.path.join(out_dir, n_ + '.json'), 'w'), separators=(',', ':'), sort_keys=n_ != 'anims')
+    sys.exit()
 
 # ------------------------------------------------------------------ data assets (characters, circuits, ...)
 data = {d: {} for d in DATA_DIRS}

@@ -183,10 +183,25 @@ Known approximations and gaps:
   rocks, signs) and step over anything up to the step offset of the original's CharacterController (0.5 m, plus
   Unity's default skin width of 0.08 m, so the 0.5 m road edges of Purplefield can be climbed back onto).
   The steering value the camera reads follows the decompiled VehicleCharacter code.
+  As in that code, slopes speed a kart up downhill and never slow it uphill.
 * The AI drivers go flat out along the racing line, slow down only as much as the bend ahead needs (what the
   kart can still turn at that speed), and drift through long bends for the drift boost. They catch up a little
   when behind the player and ease off a little when ahead (8 % at most). Like the original, there is no
   difficulty setting. A kart that stops making progress (stuck against a wall) is put back on the line.
+* The items follow the decompiled item code with the numbers of the game's prefabs (`PROJ` in `tools/export_items.py`,
+  `FROGS` in `js/items.js`). Thrown items fly at the original's own speeds (80 to 250 m/s): stars and rocks break on
+  walls, yin-yangs bounce, the homing ones follow the track to the racer one place ahead, the Ofuda goes for first
+  place and, like Fantasy Seal, comes down on its target and explodes. Insanity reverses the steering for 6 seconds,
+  frogs are traps left on the road, and the bunny runs at karts that come near and pulls at the wheel for 3 seconds.
+  What differs:
+  * the port's karts are slower than the original's (a Forest lap takes the port's AI 35 to 41 s, and took the leader
+    about 21 s in the original as measured), so items are faster compared with the karts than in the original. The lobbed
+    rock is the exception: its throw is scaled down so that it lands about 50 m ahead;
+  * frogs and the other items that the original carries until a second press are used with one press;
+  * homing items steer along the racing line instead of the original's trigger boxes, and homing items thrown
+    backwards go for the racer one place behind;
+  * the AI drivers' choice of when to use an item is the port's own. How they drive while Insanity reverses their
+    steering follows the original's AIController.
 * Rendering is three.js, not Unity's deferred renderer. The circuits use the original's baked lighting, a real-time
   sun shadow set up like the original's default quality level ("Medium": 75 m, one cascade), the sun intensity in
   gamma space as the original's graphics settings have it, and the race camera's bloom and per-circuit HDR colour
@@ -302,7 +317,8 @@ Addressables folder: `FUMO_BUNDLES=<.../StreamingAssets/aa/StandaloneWindows64/>
 script):
 
 * `export_ui.py`: the canvases of the menu, selection, HUD, GlobalHUD, splash and ceremony scenes, sprites,
-  phrases and the data assets (`assets/ui/`); `anim.py` decodes the Animator clips.
+  phrases and the data assets (`assets/ui/`); `anim.py` decodes the Animator clips. With canvas names after the
+  folder it exports only those (`export_ui.py <out> insanity`: the overlay of Reisen's item).
 * `export_selbg.py`: the 3D backdrop of the selection scene, behind its canvas: camera, sprite, lights and the
   smoke particle systems (`assets/ui/selbg.json`; the smoke texture goes to `assets/fx/`).
 * `export_fumos.py`: every character, skin and vehicle model (`assets/fumos/`).

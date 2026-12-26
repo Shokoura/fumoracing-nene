@@ -227,7 +227,7 @@ export class Race {
     const slashG = new THREE.Group(); slashG.visible = false;
     for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 2.6), new THREE.MeshBasicMaterial({ color: 0xbfe9ff })); b.position.set(i ? 1.1 : -1.1, ORIGIN_LIFT + 0.9, 0.2); slashG.add(b); }
     grp.add(slashG);
-    const frogM = this.items.model('frog', { size: 0.9 }); frogM.visible = false; frogM.position.set(0, ORIGIN_LIFT + 1.9, -0.1); grp.add(frogM);
+    const frogM = this.items.model('bnuuy', { size: 1.1 }); frogM.visible = false; frogM.position.set(0, ORIGIN_LIFT + 1.7, -0.1); grp.add(frogM);
     this.visuals.set(k, { grp, model, racer: vis || null, flame, flame2, shadow, shieldG, slashG, frogM, fumo: vis ? vis.fumo : null, mats: null, tint: '' });
   }
 
@@ -430,6 +430,7 @@ export class Race {
       const near = this.player && this.player.pos.distanceToSquared(k.pos) < 90 * 90;
       if (k.isPlayer || near) this.events.push({ type: e, kart: k });
       if (e === 'respawn' && k.isPlayer) this.events.push({ type: 'respawned' });
+      if (e === 'respawn' && k.ai) { k.ai.chkP = null; k.ai.chkT = 0; k.ai.stuck = 0; k.ai.drift = false; }   // progress counts from here
     }
   }
 
@@ -498,6 +499,10 @@ export class Race {
       }
     } else ai.drift = false;
 
+    // steering reversed by Insanity: like the original's AIController, no drifts, full lock to one side on the road, and
+    // allowing for it (so steering right) once off the road
+    if (k.reversed > 0) { ai.drift = false; ai.driftCd = 0.5; steer = k.surface & 1 ? clamp(diff * 2.2, -1, 1) : 1; }
+
     // stuck (against a wall, in a ditch) → back on the line
     if (Math.abs(speed) < 1.8 && k.hold <= 0 && k.fallT <= 0 && k.spin <= 0 && k.cheatMul > 0) { ai.stuck += h; if (ai.stuck > 2.4) { ai.stuck = 0; k.respawn(); } } else ai.stuck = Math.max(0, ai.stuck - h * 2);
     ai.chkT += h;
@@ -511,9 +516,18 @@ export class Race {
       ai.itemWait -= h;
       if (ai.itemWait <= 0) {
         const d = this.items.defs[k.item], kind = d.kind;
-        const t = this.nearestAhead(k, 45);
+        const P = d.proj;
         let fire = false, behind = false;
-        if (kind === 'throw' || kind === 'ofuda' || kind === 'frog') { if (t) fire = true; else if (ai.itemWait < -6) { fire = true; behind = !!this.nearestBehind(k, 30); } }
+        if (kind === 'throw' || kind === 'ofuda') {
+          if (P.homing || P.move === 'seek') fire = k.rank > 1;               // finds its own way to the racer ahead
+          else if (d.count >= 8) fire = this.karts.some((o) => o !== k && !o.finished && o.pos.distanceTo(k.pos) < 25);
+          else if (P.lob) { const t = this.nearestAhead(k, 40, 0.97); fire = !!t && t.pos.distanceTo(k.pos) > 12; }   // (lands about 50 m on)
+          else {                                                              // flies straight: aimed at a kart in line
+            const t = this.nearestAhead(k, 60, 0.97), f = k.forward(this._v2);
+            fire = !!t && Math.abs((t.pos.x - k.pos.x) * f.z - (t.pos.z - k.pos.z) * f.x) < 2.2;
+          }
+          if (!fire && ai.itemWait < -6) { fire = true; behind = !!this.nearestBehind(k, 30); }
+        } else if (kind === 'frog') fire = !!this.nearestBehind(k, 45) || ai.itemWait < -6;   // a trap for the next one
         else if (kind === 'bomb') { fire = this.karts.some((o) => o !== k && !o.finished && o.pos.distanceTo(k.pos) < (d.range || 25) * 0.6) || ai.itemWait < -8; }
         else if (kind === 'melee' || kind === 'shield') fire = this.karts.some((o) => o !== k && o.pos.distanceTo(k.pos) < 12) || ai.itemWait < -4;
         else fire = Math.abs(steer) < 0.35;
@@ -533,13 +547,13 @@ export class Race {
     return null;
   }
 
-  nearestAhead(k, maxD) {
+  nearestAhead(k, maxD, cone = 0.82) {
     const f = k.forward(new THREE.Vector3()); let best = null, bd = maxD;
     for (const o of this.karts) {
       if (o === k || o.finished) continue;
       const dx = o.pos.x - k.pos.x, dz = o.pos.z - k.pos.z, d = Math.hypot(dx, dz);
       if (d > bd || d < 1) continue;
-      if ((dx * f.x + dz * f.z) / d < 0.82) continue;
+      if ((dx * f.x + dz * f.z) / d < cone) continue;
       best = o; bd = d;
     }
     return best;
@@ -588,8 +602,8 @@ export class Race {
 
   makeOfuda() { return makeOfuda(); }
 
-  /** Applies a hit to a kart: shields absorb it; `freeze` freezes instead of spinning out. Returns false when nothing happened. */
-  damage(k, { freeze = 0 } = {}) {
+  /** Applies a hit to a kart: shields absorb it; `freeze` freezes instead of spinning out, `time` is how long it spins. Returns false when nothing happened. */
+  damage(k, { freeze = 0, time } = {}) {
     if (k.remote) return false;   // its owner sees the same hit and reports it
     if (k.god) return false;      // (admin cheat)
     if (k.shield && k.shield.n > 0 && k.invuln <= 0 && k.star <= 0) { k.shield.n--; k.invuln = 0.6; this.events.push({ type: 'shieldhit', kart: k }); return false; }
@@ -598,7 +612,7 @@ export class Race {
       k.frozen = Math.max(freeze, 0.6); k.invuln = 2.0; k.boost = 0; k.drift.on = false; k.speed *= 0.25;
       this.events.push({ type: 'kartHit', kart: k }); return true;
     }
-    if (k.hit()) { k.vel.y = 0; this.events.push({ type: 'kartHit', kart: k }); return true; }
+    if (k.hit(time)) { k.vel.y = 0; this.events.push({ type: 'kartHit', kart: k }); return true; }
     return false;
   }
 
@@ -627,6 +641,7 @@ export class Race {
       if (k.shield) { k.shield.t -= dt; if (k.shield.t <= 0 || k.shield.n <= 0) k.shield = null; }
       if (k.frozen > 0) k.frozen -= dt;
       if (k.frogT > 0) k.frogT -= dt;
+      if (k.reversed > 0) k.reversed -= dt;
       if (k.slash > 0) {
         k.slash -= dt;
         for (const o of this.karts) { if (o === k || o.finished) continue; if (o.pos.distanceToSquared(k.pos) < 5.5 * 5.5 && !(o._slashed > this.time)) { if (this.damage(o) !== false) o._slashed = this.time + 0.8; } }
@@ -664,7 +679,7 @@ export class Race {
       v.shieldG.visible = !!k.shield;
       if (k.shield) v.shieldG.children.forEach((b, i) => { const a = this.time * 3 + i * Math.PI / 2; b.position.set(Math.cos(a) * 1.3, ORIGIN_LIFT + 0.9, Math.sin(a) * 1.3); b.visible = i < k.shield.n; });
       v.slashG.visible = k.slash > 0; if (k.slash > 0) v.slashG.rotation.y = this.time * 14;
-      v.frogM.visible = k.frogT > 0; if (k.frogT > 0) v.frogM.rotation.y = this.time * 3;
+      v.frogM.visible = k.frogT > 0; if (k.frogT > 0) v.frogM.rotation.z = Math.sin(this.time * 14) * 0.35;
       // flames
       const on = k.boost > 0 || k.star > 0;
       v.flame.visible = v.flame2.visible = on;

@@ -66,8 +66,8 @@ export class Hud {
 
   async load() {
     const app = this.app;
-    [this.cv, this.g] = await Promise.all([loadCanvas('hud', { z: 30, root: app.uiRoot }), loadCanvas('globalhud', { z: 60, root: app.uiRoot })]);
-    this.cv.show(false);
+    [this.cv, this.g, this.ins] = await Promise.all([loadCanvas('hud', { z: 30, root: app.uiRoot }), loadCanvas('globalhud', { z: 60, root: app.uiRoot }), loadCanvas('insanity', { z: 31, root: app.uiRoot })]);
+    this.cv.show(false); this.insane(false);
     const h = (p) => this.cv.$(p), g = (p) => this.g.$(p);
     this.n = {
       fade: h('Fade'), ufoIcon: h('UFOitemIcon'), ufoPanel: h('UFOSPanel'), item: h('ItemPanel'), itemIcon: h('ItemPanel/ItemIcon'), charIcon: h('ItemPanel/characterEICon'),
@@ -111,6 +111,13 @@ export class Hud {
     u.$('Unlockedsomething').setTr(phrase);
     const icon = u.$('UnlockedIcon'); if (cd) { icon.setSprite(spr(cd._sprite)); icon.setColor([1, 1, 1, 1]); }
     u.play('popup');
+  }
+
+  /** ReisenInsanity: the overlay on the player's screen while Reisen's item reverses the steering */
+  insane(on) {
+    const o = this.ins.$('ReisenInsanity');
+    o.setActive(false); this.ins.show(on); if (on) o.setActive(true);   // (from the start when hit again)
+    this.insT = on ? o.script('DisapearOverTime')._duration : 0;
   }
 
   // ------------------------------------------------------------------ race lifetime
@@ -184,6 +191,7 @@ export class Hud {
     this.touchLayout(null);
     this.cv.show(false); this.n.minimap.setActive(false); this.n.start.setActive(false);
     for (const d of this.dots || []) d.node.remove(); this.dots = [];
+    if (this.insT > 0) this.insane(false);
     this.race = null;
   }
   hidePlayerHud(on) { this.cv.show(!on); }
@@ -246,6 +254,7 @@ export class Hud {
     const race = this.race; if (!race) return;
     const n = this.n, P = this.P, ctx = this.ctx;
     if (this.startT > 0) { this.startT -= dt; if (this.startT <= 0) this.endCount(); }
+    if (this.insT > 0 && (this.insT -= dt) <= 0) this.insane(false);
     // TimeUI
     const t = P.finished ? P.finishTime : (race.state === 'countdown' || race.state === 'waiting' ? 0 : race.raceTime);
     if (this.blink > 0 && !P.finished) {

@@ -24,6 +24,10 @@ export const T = {
 // KartStats, the reference the numbers above were tuned against; other vehicles scale from it
 const REF = { top: 145, grass: 90, acc: 45, brake: 50 };
 
+// BunnyBehaviour's steering curve: how the bunny pulls at the wheel over its 3 seconds (time 0-1, value; times 4 in the game)
+const GRAB_T = 3, GRAB = [[0, 0], [0.143, 0.651], [0.236, -0.91], [0.358, -0.116], [0.546, -0.782], [0.587, 0.701], [0.677, 0.419], [0.784, -0.88], [0.87, 0.306], [1, 0]];
+const grabSteer = (u) => { let i = 1; while (i < GRAB.length - 1 && u > GRAB[i][0]) i++; const a = GRAB[i - 1], b = GRAB[i]; return 4 * (a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0])); };
+
 const UP = new THREE.Vector3(0, 1, 0);
 const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _v = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Vector3(), _tmp = new THREE.Vector3();
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -49,7 +53,7 @@ export class Kart {
     this.invuln = 0;
     this.hold = 0;             // frozen at spawn / after respawn
     this.fallT = 0;            // >0 while "falling out of the world" before respawning
-    this.item = null; this.itemT = 0; this.itemUsed = {}; this.chain = null; this.shield = null; this.slash = 0; this.frozen = 0; this.frogT = 0; this.itemLock = 0;
+    this.item = null; this.itemT = 0; this.itemUsed = {}; this.chain = null; this.shield = null; this.slash = 0; this.frozen = 0; this.frogT = 0; this.reversed = 0; this.itemLock = 0; this.useN = 0;
     this.lap = 0; this.cpNext = 0; this.finished = false; this.finishTime = 0; this.lapStart = 0; this.lapTimes = []; this.best = Infinity;
     this.wp = 0; this.progress = 0; this.rank = 1; this.wrongWay = 0;
     this.lastCp = -1; this.respawnPoint = new THREE.Vector3(); this.respawnYaw = 0;
@@ -122,9 +126,9 @@ export class Kart {
   get maxSpeed() { return this.vmax * this.speedScale * this.cheatMul; }
 
   giveBoost(t, mul = T.boostMul) { this.boost = Math.max(this.boost, t); this.boostMul = mul; this.events.push('boost'); }
-  hit(kind = 'spin') {
+  hit(time = 1.3) {
     if (this.invuln > 0 || this.star > 0 || this.god) return false;
-    this.spin = 1.3; this.spinTotal = 1.3; this.invuln = 2.2;
+    this.spin = time; this.spinTotal = time; this.invuln = time + 0.9;
     this.drift.on = false; this.drift.t = 0; this.boost = 0;
     this.speed *= 0.3; this.lat = 0;
     this.events.push('hit');
@@ -146,7 +150,15 @@ export class Kart {
       this.spin -= dt;
       this.spinAngle = (this.spin > 0 ? (1 - this.spin / this.spinTotal) : 1) * Math.PI * 4;
       inp = { steer: 0, accel: 0, brake: 0, drift: false };
-    } else this.spinAngle = 0;
+    } else {
+      this.spinAngle = 0;
+      // Reisen's Insanity reverses the steering; a bunny on board pulls the wheel left and right
+      if (this.reversed > 0 || this.frogT > 0) {
+        let s = inp.steer || 0; if (this.reversed > 0) s = -s;
+        if (this.frogT > 0) s = clamp(s + grabSteer(clamp(1 - this.frogT / GRAB_T, 0, 1)), -1, 1);
+        inp = { ...inp, steer: s };
+      }
+    }
 
     // ---------- ground contact ----------
     const probeDown = this.grounded ? 0.55 + Math.abs(this.speed) * dt * 0.9 : Math.max(0, -this.vel.y * dt) + 0.04;
@@ -175,7 +187,7 @@ export class Kart {
 
     // ---------- driving ----------
     const off = (this.surface & 1) ? this.offroad : 1;
-    let vmax = this.maxSpeed * off * (this.boost > 0 ? this.boostMul : 1) * (this.star > 0 ? 1.12 : 1) * (this.frogT > 0 ? 0.62 : 1);
+    let vmax = this.maxSpeed * off * (this.boost > 0 ? this.boostMul : 1) * (this.star > 0 ? 1.12 : 1);
     if (this.grounded) {
       let speed = this.speed;
       if (inp.accel > 0.01) {
@@ -190,9 +202,9 @@ export class Kart {
       }
       if (inp.accel <= 0.01 && inp.brake <= 0.01) speed -= Math.sign(speed) * Math.min(Math.abs(speed), T.coast * this.coastMul * dt);
       if (off < 1 && speed > vmax) speed -= Math.min(speed - vmax, T.grassDrag * dt) + (speed - vmax) * Math.min(1, 2 * dt);
-      // slope gravity
+      // slopes speed a kart up downhill and never slow it uphill (VehicleCharacter.Update clamps the slope's part at 0)
       this.forward(_fwd);
-      speed -= _fwd.y * T.gravity * this.gravMul * 0.5 * dt;
+      if (_fwd.y < 0 || speed < 0) speed -= _fwd.y * T.gravity * this.gravMul * 0.5 * dt;
       // drift hop/arming
       const d = this.drift;
       if (inp.drift && !d.on && !spinning && speed > 10) {

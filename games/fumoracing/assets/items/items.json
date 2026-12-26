@@ -81,7 +81,8 @@
    "bounce": 0,
    "destroy": 1,
    "life": 6,
-   "owner": 0
+   "owner": 0,
+   "r": 1.1
   },
   "icon": "icons/BlueStar.webp"
  },
@@ -165,13 +166,13 @@
     0.3,
     0.35
    ],
-   "gravity": 0,
-   "stick": 0,
-   "bounce": 0,
-   "destroy": 0,
-   "life": 35,
-   "owner": 0,
-   "dist": 25
+   "move": "seek",
+   "life": 60,
+   "dist": 50,
+   "fly": 5,
+   "hover": 1,
+   "fuse": 1.5,
+   "stun": 1.1
   },
   "icon": "icons/FantasySeal.webp"
  },
@@ -255,13 +256,14 @@
     0.2,
     0.9
    ],
-   "gravity": 0,
-   "stick": 0,
-   "bounce": 0,
-   "destroy": 0,
-   "life": 35,
+   "ghost": 1,
+   "life": 60,
    "owner": 0,
-   "dist": 25
+   "r": 1.5,
+   "homing": 60,
+   "waypoint": 35,
+   "dist": 60,
+   "reverse": 6
   },
   "icon": "icons/Insanity.webp"
  },
@@ -329,14 +331,14 @@
     1,
     1
    ],
-   "gravity": 0,
-   "stick": 0,
-   "bounce": 0,
-   "destroy": 0,
-   "life": 35,
-   "owner": 0,
-   "homing": 6,
-   "dist": 60
+   "move": "seek",
+   "first": 1,
+   "life": 60,
+   "dist": 50,
+   "fly": 5,
+   "hover": 1,
+   "fuse": 5,
+   "stun": 1.75
   },
   "icon": "icons/Ofuda.webp"
  },
@@ -426,12 +428,16 @@
     0.47,
     0.44
    ],
-   "gravity": 25,
+   "gravity": 50,
    "stick": 0,
    "bounce": 0,
-   "destroy": 0,
-   "life": 12,
-   "owner": 0
+   "destroy": 1,
+   "life": 10,
+   "owner": 0,
+   "r": 1.5,
+   "lob": 1,
+   "blast": 12.5,
+   "stun": 1.6
   },
   "icon": "icons/RockThrow.webp"
  },
@@ -477,10 +483,10 @@
    "destroy": 0,
    "life": 8,
    "owner": 0,
+   "r": 1.5,
    "homing": 3,
    "waypoint": 8,
-   "dist": 50,
-   "turn": 16
+   "dist": 50
   },
   "icon": "icons/SanaeSnakes.webp"
  },
@@ -520,10 +526,11 @@
    "destroy": 0,
    "life": 7,
    "owner": 0,
+   "r": 1.1,
+   "stun": 1.6,
    "homing": 2,
    "waypoint": 7,
-   "dist": 55,
-   "turn": 7
+   "dist": 55
   },
   "icon": "icons/Shangai.webp"
  },
@@ -612,7 +619,8 @@
    "bounce": 0,
    "destroy": 1,
    "life": 6,
-   "owner": 0
+   "owner": 0,
+   "r": 1.1
   },
   "icon": "icons/YellowStar.webp"
  },
@@ -652,7 +660,8 @@
    "bounce": 1,
    "destroy": 0,
    "life": 6,
-   "owner": 1
+   "owner": 1,
+   "r": 1.5
   },
   "icon": "icons/YinYang.webp"
  },
@@ -692,7 +701,8 @@
    "bounce": 1,
    "destroy": 0,
    "life": 6,
-   "owner": 1
+   "owner": 1,
+   "r": 1.5
   },
   "icon": "icons/YinYang2.webp"
  },
@@ -733,10 +743,10 @@
    "destroy": 0,
    "life": 6,
    "owner": 0,
+   "r": 1.5,
    "homing": 3,
    "waypoint": 15,
-   "dist": 50,
-   "turn": 0
+   "dist": 50
   },
   "icon": "icons/YinYangHoming.webp"
  },
@@ -777,10 +787,10 @@
    "destroy": 0,
    "life": 6,
    "owner": 0,
+   "r": 1.5,
    "homing": 3,
    "waypoint": 15,
-   "dist": 50,
-   "turn": 0
+   "dist": 50
   },
   "icon": "icons/YinYangHoming2.webp"
  }
