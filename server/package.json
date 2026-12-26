@@ -1,0 +1,8 @@
+{
+  "name": "fumoracing-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Touhou Fumo Racing with its online relay",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=18" }
+}

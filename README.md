@@ -49,6 +49,14 @@ Copy the folder `games/fumoracing` into the `games/` directory of nenecookie. Th
 70 MB, audio 17 MB, characters, vehicles and items 12 MB, UI 3.2 MB, particle textures 1.2 MB); `"cache": true`
 lets the browser keep it.
 
+## On its own server
+
+The game also runs without nenecookie: `node server/server.mjs [port]` (Node.js 18 or newer, no packages) serves it
+with a start page that asks for a name, and with online rooms and quick match. There are no accounts, and the admin
+cheats work on the server's own computer only (`http://localhost:8080/play/?admin`).
+`python3 server/make_zip.py fumoracing-server.zip` packs the server and the game into one zip to unpack and start
+anywhere; `server/README.txt`, which goes with it, has the details.
+
 ## Changing texts and links
 
 Every text the game shows can be changed in one file, `games/fumoracing/custom.json`, without touching the code.
@@ -301,6 +309,8 @@ tools/       Python exporters that produce assets/ from the original game (Unity
 dev/         static dev server (with nenecookie's relay for online tests), model and track viewers,
              Playwright tests, make_custom.py (rebuilds custom.json from the game data, keeping its edits)
 server-patches/  coop-relay-quick-match.patch: quick match for nenecookie's relay (see "Online")
+server/      the game on its own server: server.mjs, start files, make_zip.py, and coop-relay.cjs, which is
+             nenecookie's relay (server/coop-relay.cjs of nothing-repo) with that patch applied
 ```
 
 ### Local run
