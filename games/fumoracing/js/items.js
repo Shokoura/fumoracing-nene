@@ -1,9 +1,9 @@
 // The original item system: item table (tools/export_items.py), icons, models and the behaviours of every item kind.
 import * as THREE from '../assets/vendor/three.module.min.js';
+import { SPEED } from './kart.js';
 
-// The item table's throw forces are metres per second (Proyectile.LateUpdate moves by _velocity * deltaTime).
-const KMH = 1 / 3.6;
-const TOP_KMH = 145;   // KartStats topSpeed: boost "topspeedAdd" values are on top of this
+// Thrown items are simulated in the original's own units (Proyectile.LateUpdate moves by _velocity * deltaTime, metres per
+// second) on a clock that runs SPEED times faster, like the karts.
 const KART_R = 0.8;    // PlayerKart's CharacterController radius
 const LIFT = 0.55;     // a rolling item's centre above the ground
 const WALL_R = 0.6, STEP = 0.55;   // an item moves at most STEP between collision checks (less than its radius: no wall is skipped)
@@ -128,14 +128,13 @@ export class Items {
     const id = k.item, d = this.defs[id]; if (!d) return false;
     k.item = null; (k.itemUsed ||= {})[id] = race.time; k.useN = (k.useN || 0) + 1;
     k.forward(_f);
-    const mul = 1 + (d.topspeedAdd || 0) / TOP_KMH;
     switch (d.kind) {
       case 'boost': case 'wind':
-        k.giveBoost(d.duration, mul);
+        k.giveBoost(d.duration, d.topspeedAdd || 0, d.accelAdd || 0);
         if (d.giveOnDone) k.chain = { item: d.giveOnDone, t: d.duration * 0.9 };
         break;
       case 'fullpower':
-        k.giveBoost(d.duration, mul); k.star = d.duration; race.events.push({ type: 'star', kart: k });
+        k.giveBoost(d.duration, d.topspeedAdd || 0, d.accelAdd || 0); k.star = d.duration; race.events.push({ type: 'star', kart: k });
         break;
       case 'bomb': this.bomb(race, k, d); break;
       case 'throw': this.throw(race, k, d, behind); break;
@@ -162,9 +161,8 @@ export class Items {
   /** ItemThrow.ShootProyectile: `count` projectiles, each at its offset and angle, at the item's own speed (not added to the kart's) */
   throw(race, k, d, behind) {
     const P = d.proj; if (!P) return;
-    const fast = Math.abs(k.speed) * 3.6 >= d.fastSpeedCondition;
-    // the lobbed rock lands a set distance ahead, made for karts at 145 m/s: scaled down with this port's karts
-    const force = (fast ? d.forceFast : d.force) * (P.lob ? KMH : 1), up = fast ? d.forceFastUp : d.forceUp;
+    const fast = Math.abs(k.speed) / SPEED >= d.fastSpeedCondition;
+    const force = fast ? d.forceFast : d.force, up = fast ? d.forceFastUp : d.forceUp;
     const n = d.count || 1, target = this.target(race, k, P, behind);
     const dir0 = _f.clone(); if (behind) dir0.multiplyScalar(-1);
     _r.crossVectors(dir0, UP).normalize();
@@ -205,7 +203,7 @@ export class Items {
   // ------------------------------------------------------------------ projectile simulation
   /** one frame of a projectile; false when it is gone */
   step(race, p, dt) {
-    const P = p.P; p.age += dt;
+    const P = p.P; dt *= SPEED; p.age += dt;
     if (p.age > P.life || p.pos.y < race.world.minY - 40) return false;
     const alive = P.move === 'seek' ? this.seek(race, p, dt) : P.move === 'trap' ? this.trap(race, p, dt) : this.fly(race, p, dt);
     p.mesh.position.copy(p.pos);

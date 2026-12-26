@@ -284,7 +284,7 @@ export class Hud {
       }
     }
     // SpeedometerUI
-    const kmh = Math.hypot(P.vel.x, P.vel.z) * 3.6, top = (P.topKmh || 145);
+    const kmh = Math.hypot(P.vel.x, P.vel.z), top = P.topKmh;   // metres per second, called KM/H: as the original does
     n.speed.setText(kmh.toFixed(0)); n.fill.setFill(kmh / top);
     const fast = kmh / top >= SPEED_FAST ? 1 : 0; if (n.fast.alpha !== fast) n.fast.setAlpha(fast);
     // WrongWayUI

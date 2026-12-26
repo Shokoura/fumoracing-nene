@@ -177,6 +177,11 @@ launcher's save slots (`Nene.onSave` / `Nene.onLoad`).
 
 Known approximations and gaps:
 
+* The karts drive 1.2 times as fast as the original's, on purpose (`SPEED` in `js/kart.js`; 1 gives the original's
+  speed). The original was measured by running it: its standard kart does 73 on the road and 45 on grass, half of
+  the 145 in its KartStats, because the game never gives a kart more than half throttle. Here it does 87 and 54.
+  Acceleration, steering, gravity and the items run faster by the same factor, so karts take the same lines and
+  jumps as before, only sooner. Like the original's, the speedometer says KM/H but shows metres per second.
 * The kart physics and the AI drivers are re-implementations (the original uses PhysX rigidbodies and
   compiled code). They use the original's numbers (KartStats, VehicleData, the item table), but the handling is
   close, not identical. The karts collide with the circuits' mesh and capsule colliders (tree trunks, lamps,
@@ -188,15 +193,18 @@ Known approximations and gaps:
   kart can still turn at that speed), and drift through long bends for the drift boost. They catch up a little
   when behind the player and ease off a little when ahead (8 % at most). Like the original, there is no
   difficulty setting. A kart that stops making progress (stuck against a wall) is put back on the line.
+* The AI drivers attack the players, an addition of this port. Up to three at a time go for the same player: one or two
+  get in front, block the way, swing across in a drift and hit the brakes; the others ram from the side again and
+  again, and in bends push from the inside. After 7 to 13 seconds an attacker lets go and the player has a moment of
+  peace. In side to side crashes the kart that is rammed is thrown further, and running into the back of a kart costs
+  more speed than it does in the original. How many attack, for how long and how often is in `DIFFICULTY` in
+  `js/race.js` (`gang`, `rage`, `calm`; the game uses `normal`, and `gang: 0` turns the attacks off).
 * The items follow the decompiled item code with the numbers of the game's prefabs (`PROJ` in `tools/export_items.py`,
-  `FROGS` in `js/items.js`). Thrown items fly at the original's own speeds (80 to 250 m/s): stars and rocks break on
-  walls, yin-yangs bounce, the homing ones follow the track to the racer one place ahead, the Ofuda goes for first
+  `FROGS` in `js/items.js`). Thrown items fly at the original's speeds (80 to 250 m/s) times `SPEED`, like the karts:
+  stars and rocks break on walls, yin-yangs bounce, the homing ones follow the track to the racer one place ahead, the Ofuda goes for first
   place and, like Fantasy Seal, comes down on its target and explodes. Insanity reverses the steering for 6 seconds,
   frogs are traps left on the road, and the bunny runs at karts that come near and pulls at the wheel for 3 seconds.
   What differs:
-  * the port's karts are slower than the original's (a Forest lap takes the port's AI 35 to 41 s, and took the leader
-    about 21 s in the original as measured), so items are faster compared with the karts than in the original. The lobbed
-    rock is the exception: its throw is scaled down so that it lands about 50 m ahead;
   * frogs and the other items that the original carries until a second press are used with one press;
   * homing items steer along the racing line instead of the original's trigger boxes, and homing items thrown
     backwards go for the racer one place behind;

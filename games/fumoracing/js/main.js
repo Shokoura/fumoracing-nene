@@ -415,7 +415,7 @@ function updateRace(dt) {
   raceCam.update(dt, { behind: inp.behind, view: inp.view });
   if (raceFx && drawing) raceFx.update(dt, camera);
   hud.update(dt); updateTouch();
-  if (!paused) audio.updateEngine(clamp(Math.abs(P.speed) / (P.vmax || 40), 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
+  if (!paused) audio.updateEngine(clamp(Math.abs(P.speed) / P.vmax, 0, 1.3), inp.accel, P.drift.on, !!(P.surface & 1));
   const scene = UI.data.Circuits[game.circuits[game.idx]]._scene;
   // FullPower: its own music while the star lasts
   if (fpMusic && P.star <= 0) { fpMusic = 0; playMusic(CIRCUIT_MUSIC[scene], { restart: true, toast: false }); }

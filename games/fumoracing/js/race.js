@@ -1,6 +1,6 @@
 // Race logic: grid, laps, checkpoints, items, AI drivers (the race camera is js/camera.js).
 import * as THREE from '../assets/vendor/three.module.min.js';
-import { Kart, T } from './kart.js';
+import { Kart, T, SPEED } from './kart.js';
 import { World } from './world.js';
 import { Particles, makeShadow, makeOfuda, makeFlame, makeRing } from './fx.js';
 import { Fumos } from './fumos.js';
@@ -12,13 +12,21 @@ const UP = new THREE.Vector3(0, 1, 0);
 const _c = new THREE.Color();
 
 // bots: share of their vehicle's top speed, catch-up (+/- this share at most, by their distance to the player), whether
-// they drift through long bends for the drift boost, and how close to the kart's steering limit they take bends
+// they drift through long bends for the drift boost, and how close to the kart's steering limit they take bends.
+// Attacks on players (Race.attack): how many bots go for the same player at once, how long an attack lasts and how long a
+// bot leaves them alone after it (seconds; nobody else joins in for that long either), how fast it reacts to their moves and how much faster it may drive to get at them
 export const DIFFICULTY = {
-  easy: { skill: 0.92, rubber: 0.06, drift: false, corner: 1.25 },
-  normal: { skill: 0.99, rubber: 0.08, drift: true, corner: 1.1 },
-  hard: { skill: 1.03, rubber: 0.1, drift: true, corner: 1.0 },
+  easy: { skill: 0.92, rubber: 0.06, drift: false, corner: 1.2, gang: 1, rage: [4, 7], calm: [5, 9], react: 0.45, chase: 0.04 },
+  normal: { skill: 0.99, rubber: 0.08, drift: true, corner: 1.08, gang: 3, rage: [7, 13], calm: [1.5, 4], react: 0.22, chase: 0.12 },
+  hard: { skill: 1.03, rubber: 0.1, drift: true, corner: 1.0, gang: 4, rage: [10, 20], calm: [0.5, 2], react: 0.12, chase: 0.16 },
 };
+const between = (r) => r[0] + Math.random() * (r[1] - r[0]);
 export const ITEM_GIVE_TIME = 2.0;   // PlayerItems._timeItemGive: the roulette runs this long before the item can be used
+const RAM = 0.3;                    // side to side crashes: how much further the one who is rammed is thrown
+const NOSE = 0.35;                  // ...and running into the back of a kart: how much more than half of the difference in speed it costs
+const WAIT = 350;                   // metres: bots this far ahead of a player still slow down to go for them
+const AIM = 0.42;                   // bots steer towards the point of the line this many seconds ahead (plus 8 m)
+const MOVE = 0.5;                   // metres a kart moves at most between collision checks
 const COUNT_DELAY = 0.6;            // grid shown before the first number of the countdown
 const ONLINE_END = 40;              // online: seconds the race goes on after the first player finished
 // the kart's origin (T.originLift above the ground): the vehicle and the fumo sit at VehicleData._height above it
@@ -38,7 +46,12 @@ class Path {
       d.y = 0; d.normalize(); this.dir.push(d); this.yaw.push(Math.atan2(d.x, d.z));
     }
     this.total = this.len.reduce((s, x) => s + x, 0);
+    let at = 0; this.at = this.len.map((l) => { const x = at; at += l; return x; });   // metres from the start of the line
   }
+  /** metres right of the line (seen in the direction of travel) at (idx, t), as `lateral` below */
+  side(pos, idx, t) { const a = this.p[idx], d = this.dir[idx], l = this.len[idx] * t; return (pos.x - a.x - d.x * l) * -d.z + (pos.z - a.z - d.z * l) * d.x; }
+  /** metres from b forward to a along the loop (negative: a is behind b) */
+  gap(a, b) { let g = (a - b) % this.total; if (g > this.total / 2) g -= this.total; else if (g < -this.total / 2) g += this.total; return g; }
   /** Nearest point on the loop around index `hint`. */
   project(pos, hint, out) {
     let best = 1e18, bi = hint, bt = 0;
@@ -61,7 +74,7 @@ class Path {
     const a = this.p[i], b = this.p[(i + 1) % this.n], f = rem / this.len[i];
     out.lerpVectors(a, b, f);
     const d = this.dir[i];
-    out.x += -d.z * lateral; out.z += d.x * lateral;      // left of travel direction is (-dz, dx)
+    out.x += -d.z * lateral; out.z += d.x * lateral;      // right of the direction of travel is (-dz, dx)
     return i;
   }
   /** Direction of travel of the line `dist` metres ahead of (idx,t). */
@@ -145,7 +158,9 @@ export class Race {
 
   newAI() {
     return { offset: (Math.random() - 0.5) * 0.8, wob: Math.random() * 10, stuck: 0, itemWait: 1 + Math.random() * 3, skill: this.diff.skill * (0.97 + Math.random() * 0.05), line: Math.random(),
-      drift: false, driftT: 0, driftCd: 0, over: 0, chkT: 0, chkP: null };
+      drift: false, driftT: 0, driftCd: 0, over: 0, chkT: 0, chkP: null,
+      // attacks: the player it goes for, time left of the attack or the pause after it, where it sees them, what it is doing
+      edgeT: Math.random() * 0.06, edge: 0, foe: null, role: '', foeT: 1 + Math.random() * 3, see: 0, flank: Math.random() < 0.5 ? -1 : 1, ram: 0, ramIn: true, brakeT: 0, brakeCd: 1 + Math.random() * 2, cutT: 0, cutCd: 1 + Math.random() * 3, act: '' };
   }
 
   /** More racers than the circuit's start positions (Custom Race): further rows behind the last ones. */
@@ -274,6 +289,7 @@ export class Race {
 
     // fixed sub-steps for stable physics (shorter ones when a speed cheat makes karts faster, so they still hit walls)
     const step = 1 / (120 * (c ? Math.max(1, Math.ceil(Math.max(c.speed, c.rivals))) : 1)); let rem = dt;
+    for (const k of this.karts) { k.events.length = 0; (k.from || (k.from = new THREE.Vector3())).copy(k.pos); }   // (from: where this frame's way starts)
     while (rem > 1e-6) {
       const h = Math.min(step, rem); rem -= h;
       for (const k of this.karts) this.stepKart(k, h, racing);
@@ -305,7 +321,9 @@ export class Race {
     if (k.isPlayer) inp = (racing && !k.finished) ? this.input : { steer: 0, accel: k.finished ? 0 : 0, brake: k.finished ? 0.2 : 0, drift: false };
     else inp = racing ? this.aiInput(k, h) : { steer: 0, accel: 0, brake: 0, drift: false };
     if (k.isPlayer && k.finished) inp = this.autoDrive(k, h);
-    k.update(h, inp, this.world);
+    // no more than MOVE metres per physics step, so that no wall, kerb or ramp is skipped
+    const n = Math.max(1, Math.ceil((Math.hypot(k.vel.x, k.vel.z) + Math.abs(k.pushX) + Math.abs(k.pushZ)) * h / MOVE));
+    for (let i = 0; i < n; i++) k.update(h / n, inp, this.world);
   }
 
   /** Remote karts follow the last received state, extrapolated a little along their velocity. */
@@ -314,8 +332,11 @@ export class Race {
     const age = Math.min(0.25, (performance.now() - n.at) / 1000);
     const tx = n.p[0] + n.v[0] * age, ty = n.p[1] + n.v[1] * age, tz = n.p[2] + n.v[2] * age;
     const dx = tx - k.pos.x, dy = ty - k.pos.y, dz = tz - k.pos.z;
-    if (dx * dx + dy * dy + dz * dz > 144) k.pos.set(tx, ty, tz);
-    else { const a = 1 - Math.exp(-h * 12); k.pos.x += dx * a; k.pos.y += dy * a; k.pos.z += dz * a; }
+    if (dx * dx + dy * dy + dz * dz > 400) k.pos.set(tx, ty, tz);
+    else {                                          // moves on at its speed, the rest of the way closed little by little
+      const a = 1 - Math.exp(-h * 12), run = age < 0.25 ? h : 0;
+      k.pos.x += n.v[0] * run + (dx - n.v[0] * run) * a; k.pos.y += n.v[1] * run + (dy - n.v[1] * run) * a; k.pos.z += n.v[2] * run + (dz - n.v[2] * run) * a;
+    }
     k.yaw += wrapPI(n.yaw - k.yaw) * (1 - Math.exp(-h * 14));
     k.vel.set(n.v[0], n.v[1], n.v[2]);
   }
@@ -336,20 +357,36 @@ export class Race {
       if (!a.remote) { a.pos.x -= nx * pen; a.pos.z -= nz * pen; }
       if (!b.remote) { b.pos.x += nx * pen; b.pos.z += nz * pen; }
       if (a.star > 0 && b.star <= 0) { if (!b.remote) b.hit(); } else if (b.star > 0 && a.star <= 0) { if (!a.remote) a.hit(); }
+      // VehicleCharacter.OnControllerColliderHit: both are thrown apart (a kart at most every crashEvery seconds)...
       const rv = (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz;
-      if (rv > 0) {
-        const imp = rv * 0.35;
-        if (!a.remote) { a.speed *= 0.985; a.lat -= imp * 0.4; }
-        if (!b.remote) { b.speed *= 0.985; b.lat += imp * 0.4; } // slide apart a little
-        if (rv > 5) { a.events.push('bump'); b.events.push('bump'); }
+      const ca = a.crashT <= 0, cb = b.crashT <= 0;
+      // side to side, the one who drives into the other is thrown back less, and a kart running into the back of another loses
+      // most of the difference in speed (in the original both sides get the same)
+      const va = a.vel.x * nx + a.vel.z * nz, vb = -(b.vel.x * nx + b.vel.z * nz);
+      const ram = Math.abs(nx * Math.sin(a.yaw) + nz * Math.cos(a.yaw)) < 0.6 ? clamp((va - vb) / 8, -1, 1) * RAM : 0;
+      if (ca) { a.crashT = T.crashEvery; if (!a.remote) { const f = T.crash * (1 - ram); a.pushX = -nx * f; a.pushZ = -nz * f; } }
+      if (cb) { b.crashT = T.crashEvery; if (!b.remote) { const f = T.crash * (1 + ram); b.pushX = nx * f; b.pushZ = nz * f; } }
+      a.lastHit = b; b.lastHit = a; a.hitAt = b.hitAt = this.time;
+      if (rv > 0) {                                 // ...and share their speed along the push: running into a slower kart costs speed
+        const nose = ram ? 0 : clamp((va - vb) / Math.max(1, Math.abs(va) + Math.abs(vb)), -1, 1) * NOSE;   // >0: a ran into b
+        if (!a.remote) this.shove(a, -nx * rv * (0.5 + nose), -nz * rv * (0.5 + nose));
+        if (!b.remote) this.shove(b, nx * rv * (0.5 - nose), nz * rv * (0.5 - nose));
       }
+      if ((ca || cb) && (rv > 3 || ca && cb)) { a.events.push('bump'); b.events.push('bump'); a.bump = b.bump = 1; }
     }
+  }
+  /** changes a kart's velocity: the part along its heading is its speed, the rest a sideways slide */
+  shove(k, x, z) {
+    const sx = Math.sin(k.yaw), cz = Math.cos(k.yaw);
+    k.speed = Math.max(k.speed + x * sx + z * cz, -T.reverse); k.lat += -x * cz + z * sx;
+    k.vel.x += x; k.vel.z += z;
   }
 
   // ------------------------------------------------------------------ progress / laps
   trackProgress(k) {
     const pr = this.path.project(k.pos, k.wp, this._pr);
     k.wp = pr.idx; k.pathT = pr.t; k.pathDist = pr.dist;
+    k.along = this.path.at[pr.idx] + pr.t * this.path.len[pr.idx]; k.side = this.path.side(k.pos, pr.idx, pr.t);
     let f = pr.idx + pr.t;
     let d = f - k.frac;
     if (d < -this.path.n / 2) d += this.path.n; else if (d > this.path.n / 2) d -= this.path.n;
@@ -364,11 +401,11 @@ export class Race {
     }
     k.progress += d;
     // wrong way
-    k.wrongWay = k.isPlayer ? (k.speed > 6 && d < -0.002 ? Math.min(2, k.wrongWay + 0.03) : Math.max(0, k.wrongWay - 0.03)) : 0;
+    k.wrongWay = k.isPlayer ? (k.speed > 12 && d < -0.002 ? Math.min(2, k.wrongWay + 0.03) : Math.max(0, k.wrongWay - 0.03)) : 0;
     // checkpoints
     if (!k.finished && (this.state === 'racing' || this.state === 'finishing')) {
       const cp = this.cps[k.cpNext];
-      if (cp && cp.contains(k.pos)) {
+      if (cp && this.passed(k, cp)) {
         const idx = k.cpNext;
         // respawn point = racing line at this checkpoint
         const wi = this.path.p.reduce((bi, p, i) => (p.distanceToSquared(cp.c) < this.path.p[bi].distanceToSquared(cp.c) ? i : bi), 0);
@@ -384,6 +421,14 @@ export class Race {
         }
       }
     }
+  }
+
+  /** the kart is in the checkpoint, or went through it since the last frame (they are 10 m deep) */
+  passed(k, cp) {
+    if (cp.contains(k.pos)) return true;
+    const d = k.from ? k.from.distanceTo(k.pos) : 0; if (d < 4 || d > 30) return false;
+    for (let x = 4; x < d; x += 4) if (cp.contains(this._v.lerpVectors(k.pos, k.from, x / d))) return true;
+    return false;
   }
 
   kartFinished(k) {
@@ -426,7 +471,7 @@ export class Race {
   }
 
   handleEvents(k) {
-    for (const e of k.events) {
+    for (const e of new Set(k.events)) {
       const near = this.player && this.player.pos.distanceToSquared(k.pos) < 90 * 90;
       if (k.isPlayer || near) this.events.push({ type: e, kart: k });
       if (e === 'respawn' && k.isPlayer) this.events.push({ type: 'respawned' });
@@ -442,73 +487,89 @@ export class Race {
   aiInput(k, h) {
     const ai = k.ai || (k.ai = this.newAI());
     const path = this.path, v = this._v, D = this.diff;
-    const speed = k.speed, vmax = k.vmax || T.vmax, sm = k.steerMul || 1, dr = k.drift;
+    const speed = k.speed, vmax = k.vmax, dr = k.drift;
     // where the kart is really going (it slides sideways in a drift)
-    const travel = dr.on && speed > 3 ? Math.atan2(k.vel.x, k.vel.z) : k.yaw;
-    const look = clamp(8 + Math.abs(speed) * 0.75, 9, 34);
-    ai.wob += h * 0.6;
+    const travel = dr.on && speed > 5 ? Math.atan2(k.vel.x, k.vel.z) : k.yaw;
     const width = path.w[k.wp];
-    const lat = (ai.offset + Math.sin(ai.wob) * 0.12) * Math.min(width, 9) * 0.4;
+    const atk = this.attack(k, ai, h);
+    let look = clamp(8 + Math.abs(speed) * AIM, 9, 48);
+    ai.wob += h * 0.6;
+    let lat = (ai.offset + Math.sin(ai.wob) * 0.12) * Math.min(width, 9) * 0.4;
+    if (atk) { lat = clamp(atk.lat, -width * 0.85, width * 0.85); look = Math.min(look, atk.look); }
     path.ahead(k.wp, k.pathT, look, v, lat);
     const diff = wrapPI(Math.atan2(v.x - k.pos.x, v.z - k.pos.z) - travel);
-    let steer = clamp(-diff * 2.2, -1, 1);
+    // the arc through that point: turn rate 2 v sin(diff) / look
+    let steer = clamp(-2 * Math.max(speed, 12) * Math.sin(clamp(diff, -1.5, 1.5)) / look / k.yawMax, -1, 1);
 
     // speed: as fast as the vehicle goes, less where the bend ahead turns more than the kart can at that speed
-    // (steering turns at most (2.15 - speed / top speed) rad/s, js/kart.js; a drift 1.75 rad/s at any speed)
     let target = vmax * ai.skill;
     const pl = this.player;
     if (pl && k !== pl && !pl.finished) {             // catch-up, by the distance to the player
       const gap = pl.progress - k.progress;           // >0: the bot is behind the player
       target *= 1 + clamp(gap / 12, -1, 1) * (gap > 0 ? D.rubber : D.rubber * 0.7);
     }
-    const drifting = D.drift && (ai.drift || dr.on);
-    for (let dist = 10; dist <= 90; dist += 16) {
+    if (atk && atk.chase) target = Math.max(target, vmax * (1 + D.chase));
+    const free = target;
+    const rate = D.drift && (ai.drift || dr.on) ? k.driftMid + k.driftAmp : k.yawMax;
+    for (let dist = 15; dist <= 135; dist += 15) {
       const turn = Math.abs(wrapPI(path.yawAhead(k.wp, k.pathT, dist) - travel)) * D.corner;
       if (turn < 0.15) continue;
-      const deff = dist + look * 0.5;                 // the line is cut: the bend starts turning before its corner
-      let vl = 2.15 * sm * deff / (turn + sm * deff / vmax);
-      if (drifting) vl = Math.max(vl, 1.6 * sm * deff / turn);
+      const vl = rate * (dist + look * 0.5) / turn;   // the line is cut: the bend starts turning before its corner
       if (vl < target) target = vl;
     }
-    target = Math.max(target, 9);
-    k.speedScale = clamp(ai.skill * (target > vmax * ai.skill ? target / (vmax * ai.skill) : 1), 0.5, 1.2);
-    const accel = speed < target ? 1 : 0;
-    const brake = speed > target + 1.5 ? clamp((speed - target) / 8, 0.2, 1) : 0;
+    target = Math.max(target, 18);
+    k.speedScale = clamp(free / vmax, 0.5, 1.2);
+    if (atk && atk.cap < target) target = atk.cap;
+    let accel = speed < target ? 1 : 0;
+    let brake = speed > target + 2 ? clamp((speed - target) / 14, 0.2, 1) : 0;
+    if (atk && atk.brake) { accel = 0; brake = 1; }
 
     // drifts: started where the line turns a lot over the next second or so, steered with the drift's own turn
     // rate, let go when the bend opens up (or the kart turned past the line)
     ai.driftCd -= h;
     if (D.drift) {
-      const bend = wrapPI(path.yawAhead(k.wp, k.pathT, speed * 1.2 + 8) - travel);
+      const bend = wrapPI(path.yawAhead(k.wp, k.pathT, speed * 0.75 + 8) - travel);
       if (!ai.drift) {
         const near = wrapPI(path.yawAhead(k.wp, k.pathT, 14) - travel) * Math.sign(bend);   // the bend has begun, the same way
-        if (ai.driftCd <= 0 && k.grounded && speed > 20 && Math.abs(bend) > 0.8 && near > 0.05 && k.pathDist < width * 0.35 && !(k.spin > 0)) {
+        if (atk && atk.cut && k.grounded && speed > 30) {      // swings across in front of the player
+          ai.drift = true; ai.driftT = 0; ai.over = 0; ai.cutT = 0.4; steer = atk.cut; ai.swing = true; ai.cuts = (ai.cuts || 0) + 1;
+        } else if (!(atk && atk.busy) && ai.driftCd <= 0 && k.grounded && speed > 40 && Math.abs(bend) > (atk ? 0.55 : 0.8) && near > 0.05 && k.pathDist < width * 0.35 && !(k.spin > 0)) {
           ai.drift = true; ai.driftT = 0; ai.over = 0; steer = bend > 0 ? -1 : 1;
         }
       } else {
         ai.driftT += h;
         if (dr.on) {
-          const want = clamp(diff * 3, -2, 2) * dr.dir;           // turn rate wanted, + into the drift
-          const rel = clamp((want - 1.2) / 0.55, -1, 1);
+          const want = 2 * speed * Math.sin(clamp(diff, -1.5, 1.5)) / look * dr.dir;   // turn rate wanted, + into the drift
+          const rel = clamp((want - k.driftMid) / k.driftAmp, -1, 1);
           steer = -rel * dr.dir;
-          ai.over = want < 0.45 ? ai.over + h : 0;                 // turning more than the line, even steering out
+          ai.over = want < (k.driftMid - k.driftAmp) * 0.8 ? ai.over + h : 0;   // turning more than the line, even steering out
           const ahead = wrapPI(path.yawAhead(k.wp, k.pathT, 14) - travel) * dr.dir;
-          if (ai.over > 0.12 || (ahead < 0.25 && dr.level > 0) || ahead < 0 || dr.t > 3.6 || k.pathDist > width * 0.7) { ai.drift = false; ai.driftCd = 0.8; }
+          if (ai.swing) { ai.cutT -= h; steer = -dr.dir; if (ai.cutT <= 0) { ai.drift = ai.swing = false; ai.driftCd = 0.6; } }
+          else if (ai.over > 0.12 || (ahead < 0.25 && dr.level > 0) || ahead < 0 || dr.t > 3.6 || k.pathDist > width * 0.8) { ai.drift = false; ai.driftCd = 0.8; }
         } else if (ai.driftT > 0.35) { ai.drift = false; ai.driftCd = 0.6; }   // it did not start
         else steer = bend > 0 ? -1 : 1;                             // steer hard into the bend to start it
       }
     } else ai.drift = false;
+
+    if (atk && atk.brake) ai.drift = false;
+
+    // the ground ends ahead (beside a ramp, at a drop): to the side where it goes on; where it ends on both, it is a jump
+    if ((ai.edgeT -= h) <= 0) {
+      ai.edgeT = 0.06; ai.edge = 0;
+      if (k.grounded && speed > 20 && !this.goesOn(k, 0)) { const r = this.goesOn(k, 1), l = this.goesOn(k, -1); if (r !== l) ai.edge = r ? 1 : -1; }
+    }
+    if (ai.edge) { steer = ai.edge; ai.drift = false; ai.saves = (ai.saves || 0) + 1; }
 
     // steering reversed by Insanity: like the original's AIController, no drifts, full lock to one side on the road, and
     // allowing for it (so steering right) once off the road
     if (k.reversed > 0) { ai.drift = false; ai.driftCd = 0.5; steer = k.surface & 1 ? clamp(diff * 2.2, -1, 1) : 1; }
 
     // stuck (against a wall, in a ditch) → back on the line
-    if (Math.abs(speed) < 1.8 && k.hold <= 0 && k.fallT <= 0 && k.spin <= 0 && k.cheatMul > 0) { ai.stuck += h; if (ai.stuck > 2.4) { ai.stuck = 0; k.respawn(); } } else ai.stuck = Math.max(0, ai.stuck - h * 2);
+    if (Math.abs(speed) < 3 && !(atk && atk.brake) && k.hold <= 0 && k.fallT <= 0 && k.spin <= 0 && k.cheatMul > 0) { ai.stuck += h; if (ai.stuck > 2.4) { ai.stuck = 0; k.respawn(); } } else ai.stuck = Math.max(0, ai.stuck - h * 2);
     ai.chkT += h;
     if (ai.chkT > 4) {
       const moved = ai.chkP === null ? 99 : (k.progress - ai.chkP) * path.len[k.wp];
-      if (moved < 10 && k.hold <= 0 && k.fallT <= 0 && k.cheatMul > 0 && !k.finished) { k.respawn(); ai.drift = false; }
+      if (moved < 20 && !ai.foe && k.hold <= 0 && k.fallT <= 0 && k.cheatMul > 0 && !k.finished) { k.respawn(); ai.drift = false; }
       ai.chkT = 0; ai.chkP = k.progress;
     }
     // items
@@ -521,9 +582,14 @@ export class Race {
         if (kind === 'throw' || kind === 'ofuda') {
           if (P.homing || P.move === 'seek') fire = k.rank > 1;               // finds its own way to the racer ahead
           else if (d.count >= 8) fire = this.karts.some((o) => o !== k && !o.finished && o.pos.distanceTo(k.pos) < 25);
-          else if (P.lob) { const t = this.nearestAhead(k, 40, 0.97); fire = !!t && t.pos.distanceTo(k.pos) > 12; }   // (lands about 50 m on)
+          else if (P.lob) {                                                   // the rock: where it lands, and where the others are by then
+            const f = k.forward(this._v2), fast = speed / SPEED >= d.fastSpeedCondition, up = fast ? d.forceFastUp : d.forceUp;
+            const t = (up + Math.sqrt(up * up + 2 * P.gravity * (0.35 + d.offsets[0][1]))) / P.gravity, reach = (fast ? d.forceFast : d.force) * t + 3;
+            const x = k.pos.x + f.x * reach, z = k.pos.z + f.z * reach;
+            fire = this.karts.some((o) => o !== k && !o.finished && Math.hypot(o.pos.x + o.vel.x * t / SPEED - x, o.pos.z + o.vel.z * t / SPEED - z) < P.blast * 0.8);
+          }
           else {                                                              // flies straight: aimed at a kart in line
-            const t = this.nearestAhead(k, 60, 0.97), f = k.forward(this._v2);
+            const t = this.nearestAhead(k, 40, 0.97), f = k.forward(this._v2);
             fire = !!t && Math.abs((t.pos.x - k.pos.x) * f.z - (t.pos.z - k.pos.z) * f.x) < 2.2;
           }
           if (!fire && ai.itemWait < -6) { fire = true; behind = !!this.nearestBehind(k, 30); }
@@ -535,6 +601,97 @@ export class Race {
       }
     }
     return { steer, accel, brake, drift: ai.drift };
+  }
+
+  /** Is there ground to drive on for the next 0.35 s of the way k is moving, or turned a bit to the right (side 1) or left (-1)? */
+  goesOn(k, side) {
+    const v = Math.hypot(k.vel.x, k.vel.z) || 1, a = side * 0.3, c = Math.cos(a) / v, s = Math.sin(a) / v;
+    const dx = k.vel.x * c - k.vel.z * s, dz = k.vel.z * c + k.vel.x * s;      // metre by metre: a kart climbs slopes, not steps
+    let x = k.pos.x, y = k.pos.y, z = k.pos.z;
+    for (let i = Math.min(32, v * 0.35 | 0); i > 0; i--) {
+      x += dx; z += dz;
+      const g = this.world.ground(x, y, z, 0.65, 0.9);
+      if (!g.found) return false;
+      y = g.y;
+    }
+    return true;
+  }
+
+  /**
+   * Bots go for the players near them. Ahead of a player: wait for them, get in their way, swing across their front in a
+   * drift and hit the brakes. Beside them: ram, back off, ram again. Behind: catch up, in bends on the inside.
+   * Returns null, or { lat: metres right of the line to drive at, look, cap: top speed, brake, cut, chase, busy }.
+   */
+  attack(k, ai, h) {
+    const D = this.diff, path = this.path;
+    ai.act = '';
+    if (!D.gang || k.isPlayer || k.human || k.finished || k.along === undefined || !(this.state === 'racing' || this.state === 'finishing') || this.raceTime < 3.5) return null;
+    ai.brakeCd -= h; ai.cutCd -= h; if (ai.brakeT > 0) ai.brakeT -= h;
+    const fair = (t) => !t.finished && t.fallT <= 0 && t.hold <= 0 && !(t.invuln > 1) && t.along !== undefined && Math.abs(t.pos.y - k.pos.y) < 6 && Math.hypot(t.vel.x, t.vel.z) > 15;
+    if (ai.foe) {
+      const g = path.gap(k.along, ai.foe.along);
+      ai.foeT -= Math.abs(g) < 45 ? h : h * 0.3;     // (the time they need to meet hardly counts)
+      if (ai.foeT <= 0 || !fair(ai.foe) || g < -130 || g > WAIT + 60) {
+        if (ai.foeT <= 0) { ai.foeT = between(D.calm) + 2; ai.foe.peace = this.time + between(D.calm); } else ai.foeT = 0.5;   // (nobody takes over at once)
+        ai.foe = null;
+      }
+    } else if ((ai.foeT -= h) <= 0) {
+      ai.foeT = 0.25;
+      let best = null, bd = 1e9;
+      for (const t of this.karts) {
+        if (t === k || !(t.isPlayer || t.human) || !fair(t) || t.peace > this.time) continue;
+        const g = path.gap(k.along, t.along), d = Math.abs(g);
+        if (g < -90 || g > Math.min(WAIT, path.total * 0.4) || d >= bd || this.karts.filter((o) => o.ai && o !== k && o.ai.foe === t).length >= D.gang) continue;
+        best = t; bd = d;
+      }
+      if (best) { ai.foe = best; ai.foeT = between(D.rage); ai.see = best.side; ai.ram = 0; ai.ramIn = true;
+        // the first one gets in front of them, the others mostly ram
+        const blockers = this.karts.filter((x) => x.ai && x !== k && x.ai.foe === best && x.ai.role === 'block').length;
+        ai.role = !blockers || blockers < 2 && Math.random() < 0.35 ? 'block' : 'ram'; ai.flank = Math.random() < 0.5 ? -1 : 1; }
+    }
+    const t = ai.foe;
+    if (!t || k.spin > 0 || k.frozen > 0 || k.reversed > 0 || k.fallT > 0 || !k.grounded) return null;
+    const g = path.gap(k.along, t.along), off = k.side - t.side, vt = Math.hypot(t.vel.x, t.vel.z), vmax = k.vmax;
+    const foeV = t.vel.x * -path.dir[t.wp].z + t.vel.z * path.dir[t.wp].x;      // how fast they move sideways (+: right)
+    ai.see += (t.side + foeV * 0.15 - ai.see) * (1 - Math.exp(-h / D.react));
+    const hit = this.time - (k.hitAt ?? -9) < 0.12 && k.lastHit === t;
+    const o = this._atk || (this._atk = {}); o.lat = ai.see; o.look = 40; o.cap = 1e9; o.brake = false; o.cut = 0; o.chase = false; o.busy = false;
+
+    const s = off >= 0 ? 1 : -1, inLine = Math.abs(off) < 1.9;
+    if (g > 3.2 || g > 0.9 && inLine) {              // ---- ahead of them: get in their way and stay there
+      ai.act = 'block'; o.busy = g < 25 && !inLine;
+      o.look = inLine ? 30 : 22;
+      // let them come up from behind; right in front of them, go slower than they do
+      if (g > 11) o.cap = Math.max(vmax * 0.45, vt - Math.min(32, (g - 7) * 1.1));
+      else o.cap = inLine ? Math.max(vmax * 0.52, vt * 0.8) : vt + 3;
+      if (ai.drift && ai.cutT > 0) {                 // swinging across: straighten up in time to end up in front of them
+        ai.act = 'cut'; const vs = Math.abs(k.vel.x * -path.dir[k.wp].z + k.vel.z * path.dir[k.wp].x);
+        if (Math.abs(off) < 0.6 + vs * 0.17) ai.cutT = 0;
+      } else if (ai.brakeT > 0) { ai.act = 'brake'; o.brake = k.speed > vmax * 0.3; if (hit) ai.brakeT = Math.min(ai.brakeT, 0.15); }
+      else if (ai.brakeCd <= 0 && g < 15 && inLine && vt > 30) { ai.brakeT = 0.35 + Math.random() * 0.35; ai.brakeCd = 1.6 + Math.random() * 2; }
+      else if (ai.cutCd <= 0 && !ai.drift && g > 3.2 && g < 18 && Math.abs(off) > 2.2 && Math.abs(off) < 9 && vt > 40
+        && this.goesOn(k, -s)) {
+        o.cut = -s; ai.cutCd = 1.5 + Math.random() * 2; ai.brakeCd = Math.min(ai.brakeCd, 0.4);   // a drift across their front, then the brakes
+      }
+    } else if (g > -4.5 && ai.role === 'block') {    // ---- beside them, on the way to the front
+      ai.act = 'pass'; o.busy = o.chase = true; o.look = 28;
+      o.lat = t.side + s * 3.2; if (Math.abs(o.lat) > path.w[k.wp] * 0.85) o.lat = t.side - s * 3.2;
+      ai.cutCd = Math.min(ai.cutCd, 0.1);
+    } else if (g > -4.5) {                           // ---- beside them: crash into their side, again and again
+      ai.act = 'ram'; o.busy = true;
+      ai.ram -= h;
+      if (hit && ai.ramIn) { ai.ramIn = false; ai.ram = 0.22 + Math.random() * 0.2; }
+      else if (ai.ram <= 0) { ai.ramIn = !ai.ramIn; ai.ram = ai.ramIn ? 1.1 : 0.2 + Math.random() * 0.2; }
+      o.lat = ai.ramIn ? t.side - s * 2.5 : t.side + s * 4;
+      o.look = 17; o.chase = g < 0.5;
+      o.cap = vt + clamp((0.6 - g) * 4, -12, 16);    // stays level with them
+    } else {                                         // ---- behind them: catch up on the inside of the bend, or straight into them
+      ai.act = 'chase'; o.chase = true;
+      const bend = wrapPI(path.yawAhead(k.wp, k.pathT, 45) - path.yaw[k.wp]);
+      if (Math.abs(bend) > 0.35) ai.flank = bend > 0 ? -1 : 1;        // (a left bend: its inside is on the left)
+      if (g > -40) { o.lat = ai.see + ai.flank * (g > -14 ? 2.2 : 1.6); o.look = g > -16 ? 26 : 40; o.busy = g > -14; } else { ai.act = ''; return Object.assign(o, { lat: ai.offset * 2 }); }
+    }
+    return o;
   }
 
   nearestBehind(k, maxD) {
@@ -568,7 +725,10 @@ export class Race {
       if (b.cd > 0) continue;
       for (const k of this.karts) {
         if (k.remote || k.item || k.finished || k.fallT > 0) continue;
-        const dx = k.pos.x - b.pos.x, dz = k.pos.z - b.pos.z;
+        // the nearest point of this frame's way to the box
+        const wx = k.from.x - k.pos.x, wz = k.from.z - k.pos.z, w2 = wx * wx + wz * wz;
+        const u = w2 > 1e-6 && w2 < 900 ? clamp(((b.pos.x - k.pos.x) * wx + (b.pos.z - k.pos.z) * wz) / w2, 0, 1) : 0;
+        const dx = k.pos.x + wx * u - b.pos.x, dz = k.pos.z + wz * u - b.pos.z;
         if (dx * dx + dz * dz < 4.2 && Math.abs(k.pos.y + 0.6 - b.pos.y) < 2.6) {
           b.cd = this.boxRespawn; b.mesh.visible = false; this.hooks.box?.(this.boxes.indexOf(b));
           k.item = this.rollItem(k); k.itemT = this.time; k.itemLock = ITEM_GIVE_TIME;

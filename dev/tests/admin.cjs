@@ -51,12 +51,12 @@ const OUT = process.argv[2] || '.';
     fail('the race did not start (state ' + (await st()) + ')'); console.log(logs.join('\n')); await b.close(); process.exit(1);
   }
   await p.keyboard.down('KeyZ');
-  // drive: the top speed is twice the normal one (41 m/s); the rivals stay on the grid
+  // drive: the top speed is twice the normal one (87 m/s); the rivals stay on the grid
   let top = 0;
   for (let t0 = Date.now(); Date.now() - t0 < 14000;) { top = Math.max(top, await p.evaluate(() => window.__race.player.speed)); await p.waitForTimeout(300); }
   const rivals = await p.evaluate(() => Math.max(...window.__race.karts.filter((k) => !k.isPlayer).map((k) => Math.abs(k.speed))));
   console.log('top speed', top.toFixed(1), 'm/s; fastest rival', rivals.toFixed(2), 'm/s');
-  if (!(top > 50)) fail('speed x2: top speed ' + top);
+  if (!(top > 110)) fail('speed x2: top speed ' + top);
   if (!(rivals < 0.5)) fail("rivals' speed 0: a rival drives at " + rivals);
   // an item from the panel; it stays after use
   await key('Backquote', 400);

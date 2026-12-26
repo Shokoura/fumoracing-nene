@@ -175,7 +175,7 @@ export class RaceCamera {
     nlerp(this.vpQ, uEuler(a, 0, 0, new THREE.Quaternion()), dt * P.turnVerticalFollowSpeed);
     // 5. pulled back with speed
     if (this.fp) this.spPos.set(0, 0, 0);
-    else this.spPos.z += ((this.ended ? 0 : -(k.speed * 3.6) / P.baseSpeed * this.amp) - this.spPos.z) * clamp01(dt * P.smoothSpeed);
+    else this.spPos.z += ((this.ended ? 0 : -k.speed / P.baseSpeed * this.amp) - this.spPos.z) * clamp01(dt * P.smoothSpeed);
     // 6. swung by drifts: |_currentTurn| / _baseDriftAngle * _driftAngle degrees, towards the drift
     const driftX = k.drift.on ? -k.drift.dir : 0;
     const yaw = k.drift.on && !this.ended ? Math.abs(k.turn) / P.baseDriftAngle * P.driftAngle * driftX : 0;
